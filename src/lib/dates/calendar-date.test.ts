@@ -4,6 +4,8 @@ import {
   dateInTimeZone,
   fromDatabaseDate,
   instantFallsOnDate,
+  shiftCalendarDate,
+  wallTimeToInstant,
   toDatabaseDate,
   todayInTimeZone,
 } from "./calendar-date";
@@ -20,6 +22,13 @@ describe("calendar dates", () => {
 
   it("round-trips a date-only value through Prisma's UTC Date carrier", () => {
     expect(fromDatabaseDate(toDatabaseDate("2026-03-29"))).toBe("2026-03-29");
+  });
+
+  it("navigates calendar days across month, leap day, and daylight saving", () => {
+    expect(shiftCalendarDate("2024-02-28", 1)).toBe("2024-02-29");
+    expect(shiftCalendarDate("2024-02-29", 1)).toBe("2024-03-01");
+    expect(shiftCalendarDate("2026-03-29", -1)).toBe("2026-03-28");
+    expect(shiftCalendarDate("2026-10-25", 1)).toBe("2026-10-26");
   });
 });
 
@@ -39,5 +48,14 @@ describe("IANA timezone days", () => {
   it("compares an offset-aware event with the selected local date", () => {
     expect(instantFallsOnDate("2026-11-08T23:30:00Z", "2026-11-09", "Europe/Berlin")).toBe(true);
     expect(instantFallsOnDate("2026-11-08T23:30:00Z", "2026-11-08", "Europe/Berlin")).toBe(false);
+  });
+
+  it("converts ordinary wall times and rejects DST gaps and overlaps", () => {
+    expect(wallTimeToInstant("2026-11-09", "08:30", "Europe/Berlin")).toEqual({
+      ok: true,
+      instant: "2026-11-09T07:30:00.000Z",
+    });
+    expect(wallTimeToInstant("2026-03-29", "02:30", "Europe/Berlin").ok).toBe(false);
+    expect(wallTimeToInstant("2026-10-25", "02:30", "Europe/Berlin").ok).toBe(false);
   });
 });

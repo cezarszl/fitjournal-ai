@@ -1,11 +1,15 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { todayInTimeZone } from "@/lib/dates/calendar-date";
+
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("@/features/journal/local-time-zone", () => ({ localTimeZone: async () => "Europe/Berlin" }));
 import HomePage from "./page";
 
 describe("homepage", () => {
-  it("shows the product name as the primary heading", () => {
-    const html = renderToStaticMarkup(<HomePage />);
-
-    expect(html).toMatch(/<h1\b[^>]*>FitJournal AI<\/h1>/);
+  beforeEach(() => redirect.mockReset());
+  it("redirects to the current date in the configured timezone", async () => {
+    await HomePage();
+    expect(redirect).toHaveBeenCalledWith(`/journal/${todayInTimeZone("Europe/Berlin")}`);
   });
 });

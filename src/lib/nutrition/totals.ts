@@ -1,6 +1,6 @@
-import { Prisma } from "@/generated/prisma/client";
+import Decimal from "decimal.js";
 
-export type NutritionValue = string | Prisma.Decimal;
+export type NutritionValue = string | { toString(): string };
 export type NutritionItem = {
   calories: NutritionValue;
   proteinG: NutritionValue;
@@ -15,18 +15,18 @@ export type NutritionTotals = {
 };
 
 export function mealNutritionTotals(items: readonly NutritionItem[]): NutritionTotals {
-  const totals = items.reduce<{ calories: Prisma.Decimal; proteinG: Prisma.Decimal; carbsG: Prisma.Decimal; fatG: Prisma.Decimal }>(
+  const totals = items.reduce<{ calories: Decimal; proteinG: Decimal; carbsG: Decimal; fatG: Decimal }>(
     (sum, item) => ({
-      calories: sum.calories.plus(item.calories),
-      proteinG: sum.proteinG.plus(item.proteinG),
-      carbsG: sum.carbsG.plus(item.carbsG),
-      fatG: sum.fatG.plus(item.fatG),
+      calories: sum.calories.plus(item.calories.toString()),
+      proteinG: sum.proteinG.plus(item.proteinG.toString()),
+      carbsG: sum.carbsG.plus(item.carbsG.toString()),
+      fatG: sum.fatG.plus(item.fatG.toString()),
     }),
     {
-      calories: new Prisma.Decimal(0),
-      proteinG: new Prisma.Decimal(0),
-      carbsG: new Prisma.Decimal(0),
-      fatG: new Prisma.Decimal(0),
+      calories: new Decimal(0),
+      proteinG: new Decimal(0),
+      carbsG: new Decimal(0),
+      fatG: new Decimal(0),
     },
   );
 

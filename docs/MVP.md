@@ -80,9 +80,11 @@ Sources: [Next.js installation](https://nextjs.org/docs/app/getting-started/inst
 - [x] **1. Set up the app and local tools (Sprint 1).** Scaffold Next.js App Router with TypeScript, Tailwind, and pnpm. Add basic linting, Vitest, a minimal title homepage, useful scripts, and `.env.example`; verify typecheck, lint, tests, and build. Defer shadcn/ui until a screen needs its components. Confirm Node and selected package versions match documented requirements.
 - [x] **2. Set up PostgreSQL and Prisma 7 (Sprint 2).** Add Compose, Prisma schema from `docs/DATABASE.md`, Prisma 7 config and adapter, migration, and a local single-user seed. Verify a fresh database can migrate and connect.
 - [x] **3. Build the shared save boundary (Sprint 3).** Implement calendar-date parsing, exact decimal helpers, Zod command schemas, user-scoped server operations, and meaningful unit and isolated-database tests. Keep forms and future AI drafts on these operations.
-- [ ] **4. Build the daily journal and meal UI.** Add date navigation, day view, and a meal form with multiple items using the existing server service. Verify UI edits/deletes and displayed derived totals.
+- [x] **4. Build the daily journal and meal UI (Sprint 4).** Add date navigation, day view, and a meal form with multiple items using the existing server service. Verify UI edits/deletes and displayed derived totals.
 - [ ] **5. Build activity and weight UI.** Add forms for the four activity types and one weight entry per date, plus weight history, using the existing server service. Verify user/date behavior through the UI.
 
 ## Current boundary
 
-The architecture was reviewed and Sprints 1–3 are complete. Forms, journal screens, and AI are later work and are not part of the current implementation.
+The architecture was reviewed and Sprints 1–4 are complete. The daily journal and meal CRUD use Server Actions that delegate to the existing journal service. Activity and weight UI, authentication, and AI remain future work. The homepage redirects to today's date in the configured user timezone; opening an empty date does not create a `DailyLog`.
+
+The meal form keeps quantities and nutrient totals as decimal strings and uses `decimal.js` for browser-side live sums. Saved nutrient values cover the full consumed quantity; changing a quantity does not automatically recalculate the nutrients. An optional eating time is interpreted in the user's configured IANA timezone on the server. Times skipped or repeated by daylight-saving transitions require correction rather than an implicit timezone guess. The UI uses a small set of shadcn/ui controls and system light/dark colors.
