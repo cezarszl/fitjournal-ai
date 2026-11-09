@@ -115,6 +115,18 @@ describe("journal service on the isolated test database", () => {
     expect(errorCodeOf(await serviceA.updateWeight({ id: second.id, date: "2027-03-01", weightKg: "74.40" }))).toBe("CONFLICT");
     expect(valueOf(await serviceA.getWeightHistory()).filter((entry) => entry.id === first.id || entry.id === second.id)).toHaveLength(2);
     expect(valueOf(await serviceA.getWeightHistory()).find((entry) => entry.id === second.id)?.date).toBe("2027-03-02");
+    expect(valueOf(await serviceA.getWeightHistory()).filter((entry) => entry.id === first.id || entry.id === second.id).map((entry) => entry.date)).toEqual(["2027-03-02", "2027-03-01"]);
+  });
+
+  it("deleting weight leaves its DailyLog and meals intact", async () => {
+    const date = "2027-03-08";
+    const meal = valueOf(await serviceA.createMeal({ date, name: "Dinner", items: [item] }));
+    const weight = valueOf(await serviceA.createWeight({ date, weightKg: "73.00" }));
+    valueOf(await serviceA.deleteWeight({ id: weight.id }));
+    const day = valueOf(await serviceA.getDailyJournal({ date }));
+    expect(day.weight).toBeNull();
+    expect(day.meals.map((entry) => entry.id)).toContain(meal.id);
+    expect(await db.dailyLog.count({ where: { userId: userA, date: new Date(`${date}T00:00:00Z`) } })).toBe(1);
   });
 
   it("updates activities and weight without moving unrelated entries", async () => {
