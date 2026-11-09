@@ -79,10 +79,10 @@ Sources: [Next.js installation](https://nextjs.org/docs/app/getting-started/inst
 
 - [x] **1. Set up the app and local tools (Sprint 1).** Scaffold Next.js App Router with TypeScript, Tailwind, and pnpm. Add basic linting, Vitest, a minimal title homepage, useful scripts, and `.env.example`; verify typecheck, lint, tests, and build. Defer shadcn/ui until a screen needs its components. Confirm Node and selected package versions match documented requirements.
 - [x] **2. Set up PostgreSQL and Prisma 7 (Sprint 2).** Add Compose, Prisma schema from `docs/DATABASE.md`, Prisma 7 config and adapter, migration, and a local single-user seed. Verify a fresh database can migrate and connect.
-- [ ] **3. Build the shared save boundary.** Implement calendar-date parsing, exact decimal helpers, Zod command schemas, user-scoped server operations, and meaningful unit tests for invalid dates, quantities, and nutrition totals. Keep forms and future AI drafts on these operations.
-- [ ] **4. Build the daily journal and meal CRUD.** Add date navigation, day view, meal form with multiple items, atomic meal/item writes, edit/delete, and derived totals. Verify an edited meal updates totals and a duplicate date does not create another `DailyLog`.
-- [ ] **5. Build activity and weight CRUD.** Add the four activity types and one weight entry per date, including weight history. Verify user/date scoping and that deleting a weight entry leaves the day's meals and activities intact.
+- [x] **3. Build the shared save boundary (Sprint 3).** Implement calendar-date parsing, exact decimal helpers, Zod command schemas, user-scoped server operations, and meaningful unit and isolated-database tests. Keep forms and future AI drafts on these operations.
+- [ ] **4. Build the daily journal and meal UI.** Add date navigation, day view, and a meal form with multiple items using the existing server service. Verify UI edits/deletes and displayed derived totals.
+- [ ] **5. Build activity and weight UI.** Add forms for the four activity types and one weight entry per date, plus weight history, using the existing server service. Verify user/date behavior through the UI.
 
 ## Current boundary
 
-The architecture was reviewed and Sprints 1 and 2 are complete. Forms, journal screens, and AI are later work and are not part of the current implementation.
+The architecture was reviewed and Sprints 1–3 are complete. Forms, journal screens, and AI are later work and are not part of the current implementation.

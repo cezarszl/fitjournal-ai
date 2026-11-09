@@ -1,0 +1,376 @@
+import "server-only";
+
+import { z } from "zod";
+import { Prisma, type Activity, type Meal, type MealItem, type PrismaClient, type WeightEntry } from "@/generated/prisma/client";
+import { createActivitySchema, deleteActivitySchema, updateActivitySchema } from "@/features/activities/schema";
+import { createMealSchema, deleteMealSchema, updateMealSchema } from "@/features/meals/schema";
+import { createWeightSchema, deleteWeightSchema, updateWeightSchema } from "@/features/weight/schema";
+import {
+  calendarDateSchema,
+  fromDatabaseDate,
+  instantFallsOnDate,
+  isValidTimeZone,
+  toDatabaseDate,
+} from "@/lib/dates/calendar-date";
+import { LOCAL_USER_ID } from "@/lib/db/local-user";
+import { dailyNutritionTotals, mealNutritionTotals, type NutritionTotals } from "@/lib/nutrition/totals";
+
+export type ErrorCode = "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "LOCAL_USER_MISSING" | "INVALID_TIME_ZONE" | "DATABASE";
+export type ServiceError = {
+  code: ErrorCode;
+  message: string;
+  issues?: { path: string; message: string }[];
+};
+export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError };
+
+export type MealView = {
+  id: string;
+  date: string;
+  name: string;
+  eatenAt: string | null;
+  notes: string | null;
+  items: {
+    id: string;
+    name: string;
+    quantity: string;
+    unit: string;
+    calories: string;
+    proteinG: string;
+    carbsG: string;
+    fatG: string;
+    isEstimate: boolean;
+  }[];
+  totals: NutritionTotals;
+};
+
+export type ActivityView = {
+  id: string;
+  date: string;
+  type: Activity["type"];
+  startedAt: string | null;
+  durationMinutes: number | null;
+  distanceKm: string | null;
+  caloriesBurned: string | null;
+  energyIsEstimate: boolean;
+  notes: string | null;
+};
+
+export type WeightView = {
+  id: string;
+  date: string;
+  weightKg: string;
+  notes: string | null;
+};
+
+export type DailyJournal = {
+  date: string;
+  meals: MealView[];
+  activities: ActivityView[];
+  weight: WeightView | null;
+  totals: NutritionTotals;
+};
+
+type UserContext = { id: string; timeZone: string };
+type ResolveUser = (db: PrismaClient) => Promise<UserContext | null>;
+type Transaction = Prisma.TransactionClient;
+
+class ExpectedError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly issues?: ServiceError["issues"],
+  ) {
+    super(message);
+  }
+}
+
+function errorResult(error: unknown): ServiceError {
+  if (error instanceof ExpectedError) {
+    return { code: error.code, message: error.message, issues: error.issues };
+  }
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return { code: "CONFLICT", message: "An entry already exists for this date" };
+    if (error.code === "P2025") return { code: "NOT_FOUND", message: "Entry not found" };
+  }
+  return { code: "DATABASE", message: "The database operation failed" };
+}
+
+function mealView(meal: Meal & { items: MealItem[] }, date: string): MealView {
+  return {
+    id: meal.id,
+    date,
+    name: meal.name,
+    eatenAt: meal.eatenAt?.toISOString() ?? null,
+    notes: meal.notes,
+    items: meal.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity.toString(),
+      unit: item.unit,
+      calories: item.calories.toString(),
+      proteinG: item.proteinG.toString(),
+      carbsG: item.carbsG.toString(),
+      fatG: item.fatG.toString(),
+      isEstimate: item.isEstimate,
+    })),
+    totals: mealNutritionTotals(meal.items),
+  };
+}
+
+function activityView(activity: Activity, date: string): ActivityView {
+  return {
+    id: activity.id,
+    date,
+    type: activity.type,
+    startedAt: activity.startedAt?.toISOString() ?? null,
+    durationMinutes: activity.durationMinutes,
+    distanceKm: activity.distanceKm?.toString() ?? null,
+    caloriesBurned: activity.caloriesBurned?.toString() ?? null,
+    energyIsEstimate: activity.energyIsEstimate,
+    notes: activity.notes,
+  };
+}
+
+function weightView(weight: WeightEntry): WeightView {
+  return {
+    id: weight.id,
+    date: fromDatabaseDate(weight.date),
+    weightKg: weight.weightKg.toString(),
+    notes: weight.notes,
+  };
+}
+
+function requireMatchingDay(instant: string | null | undefined, date: string, timeZone: string, path: string) {
+  if (instant && !instantFallsOnDate(instant, date, timeZone)) {
+    throw new ExpectedError("VALIDATION", "Event time is outside the selected journal date", [
+      { path, message: `The time must fall on ${date} in ${timeZone}` },
+    ]);
+  }
+}
+
+async function transactionWithDayRetry<T>(db: PrismaClient, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await db.$transaction(work);
+    } catch (error) {
+      const retryable = error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === "P2002" || error.code === "P2034");
+      if (!retryable || attempt === 2) throw error;
+    }
+  }
+  throw new Error("Transaction retry limit reached");
+}
+
+async function getOrCreateDay(tx: Transaction, userId: string, date: string) {
+  const day = toDatabaseDate(date);
+  return tx.dailyLog.upsert({
+    where: { userId_date: { userId, date: day } },
+    create: { userId, date: day },
+    update: {},
+  });
+}
+
+export function createJournalService(
+  db: PrismaClient,
+  resolveUser: ResolveUser = (client) =>
+    client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true, timeZone: true } }),
+) {
+  async function execute<S extends z.ZodType, T>(
+    schema: S,
+    input: unknown,
+    action: (data: z.output<S>, user: UserContext) => Promise<T>,
+  ): Promise<Result<T>> {
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: {
+          code: "VALIDATION",
+          message: "Invalid input",
+          issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+        },
+      };
+    }
+
+    try {
+      const user = await resolveUser(db);
+      if (!user) throw new ExpectedError("LOCAL_USER_MISSING", "Run pnpm db:seed to create the local user");
+      if (!isValidTimeZone(user.timeZone)) {
+        throw new ExpectedError("INVALID_TIME_ZONE", "The user's configured timezone is invalid");
+      }
+      return { ok: true, value: await action(parsed.data, user) };
+    } catch (error) {
+      return { ok: false, error: errorResult(error) };
+    }
+  }
+
+  return {
+    getDailyJournal(input: unknown): Promise<Result<DailyJournal>> {
+      return execute(z.strictObject({ date: calendarDateSchema }), input, async ({ date }, user) => {
+        const day = toDatabaseDate(date);
+        const [dailyLog, weight] = await Promise.all([
+          db.dailyLog.findUnique({
+            where: { userId_date: { userId: user.id, date: day } },
+            include: {
+              meals: { include: { items: true }, orderBy: { createdAt: "asc" } },
+              activities: { orderBy: { createdAt: "asc" } },
+            },
+          }),
+          db.weightEntry.findUnique({ where: { userId_date: { userId: user.id, date: day } } }),
+        ]);
+        const meals = dailyLog?.meals ?? [];
+        return {
+          date,
+          meals: meals.map((meal) => mealView(meal, date)),
+          activities: (dailyLog?.activities ?? []).map((activity) => activityView(activity, date)),
+          weight: weight ? weightView(weight) : null,
+          totals: dailyNutritionTotals(meals),
+        };
+      });
+    },
+
+    createMeal(input: unknown): Promise<Result<MealView>> {
+      return execute(createMealSchema, input, async (data, user) => {
+        requireMatchingDay(data.eatenAt, data.date, user.timeZone, "eatenAt");
+        const meal = await transactionWithDayRetry(db, async (tx) => {
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          return tx.meal.create({
+            data: {
+              dailyLogId: day.id,
+              name: data.name,
+              eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
+              notes: data.notes ?? null,
+              items: { create: data.items },
+            },
+            include: { items: true },
+          });
+        });
+        return mealView(meal, data.date);
+      });
+    },
+
+    updateMeal(input: unknown): Promise<Result<MealView>> {
+      return execute(updateMealSchema, input, async (data, user) => {
+        requireMatchingDay(data.eatenAt, data.date, user.timeZone, "eatenAt");
+        const meal = await transactionWithDayRetry(db, async (tx) => {
+          const owned = await tx.meal.findFirst({ where: { id: data.id, dailyLog: { userId: user.id } } });
+          if (!owned) throw new ExpectedError("NOT_FOUND", "Meal not found");
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          return tx.meal.update({
+            where: { id: owned.id },
+            data: {
+              dailyLogId: day.id,
+              name: data.name,
+              eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
+              notes: data.notes ?? null,
+              items: { deleteMany: {}, create: data.items },
+            },
+            include: { items: true },
+          });
+        });
+        return mealView(meal, data.date);
+      });
+    },
+
+    deleteMeal(input: unknown): Promise<Result<{ deleted: true }>> {
+      return execute(deleteMealSchema, input, async ({ id }, user) => {
+        const result = await db.meal.deleteMany({ where: { id, dailyLog: { userId: user.id } } });
+        if (result.count === 0) throw new ExpectedError("NOT_FOUND", "Meal not found");
+        return { deleted: true };
+      });
+    },
+
+    createActivity(input: unknown): Promise<Result<ActivityView>> {
+      return execute(createActivitySchema, input, async (data, user) => {
+        requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
+        const activity = await transactionWithDayRetry(db, async (tx) => {
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          return tx.activity.create({
+            data: {
+              dailyLogId: day.id,
+              type: data.type,
+              startedAt: data.startedAt ? new Date(data.startedAt) : null,
+              durationMinutes: data.durationMinutes ?? null,
+              distanceKm: data.distanceKm ?? null,
+              caloriesBurned: data.caloriesBurned ?? null,
+              energyIsEstimate: data.energyIsEstimate,
+              notes: data.notes ?? null,
+            },
+          });
+        });
+        return activityView(activity, data.date);
+      });
+    },
+
+    updateActivity(input: unknown): Promise<Result<ActivityView>> {
+      return execute(updateActivitySchema, input, async (data, user) => {
+        requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
+        const activity = await transactionWithDayRetry(db, async (tx) => {
+          const owned = await tx.activity.findFirst({ where: { id: data.id, dailyLog: { userId: user.id } } });
+          if (!owned) throw new ExpectedError("NOT_FOUND", "Activity not found");
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          return tx.activity.update({
+            where: { id: owned.id },
+            data: {
+              dailyLogId: day.id,
+              type: data.type,
+              startedAt: data.startedAt ? new Date(data.startedAt) : null,
+              durationMinutes: data.durationMinutes ?? null,
+              distanceKm: data.distanceKm ?? null,
+              caloriesBurned: data.caloriesBurned ?? null,
+              energyIsEstimate: data.energyIsEstimate,
+              notes: data.notes ?? null,
+            },
+          });
+        });
+        return activityView(activity, data.date);
+      });
+    },
+
+    deleteActivity(input: unknown): Promise<Result<{ deleted: true }>> {
+      return execute(deleteActivitySchema, input, async ({ id }, user) => {
+        const result = await db.activity.deleteMany({ where: { id, dailyLog: { userId: user.id } } });
+        if (result.count === 0) throw new ExpectedError("NOT_FOUND", "Activity not found");
+        return { deleted: true };
+      });
+    },
+
+    createWeight(input: unknown): Promise<Result<WeightView>> {
+      return execute(createWeightSchema, input, async (data, user) => {
+        const weight = await db.weightEntry.create({
+          data: { userId: user.id, date: toDatabaseDate(data.date), weightKg: data.weightKg, notes: data.notes ?? null },
+        });
+        return weightView(weight);
+      });
+    },
+
+    updateWeight(input: unknown): Promise<Result<WeightView>> {
+      return execute(updateWeightSchema, input, async (data, user) => {
+        const weight = await db.$transaction(async (tx) => {
+          const owned = await tx.weightEntry.findFirst({ where: { id: data.id, userId: user.id } });
+          if (!owned) throw new ExpectedError("NOT_FOUND", "Weight entry not found");
+          return tx.weightEntry.update({
+            where: { id: owned.id },
+            data: { date: toDatabaseDate(data.date), weightKg: data.weightKg, notes: data.notes ?? null },
+          });
+        });
+        return weightView(weight);
+      });
+    },
+
+    deleteWeight(input: unknown): Promise<Result<{ deleted: true }>> {
+      return execute(deleteWeightSchema, input, async ({ id }, user) => {
+        const result = await db.weightEntry.deleteMany({ where: { id, userId: user.id } });
+        if (result.count === 0) throw new ExpectedError("NOT_FOUND", "Weight entry not found");
+        return { deleted: true };
+      });
+    },
+
+    getWeightHistory(): Promise<Result<WeightView[]>> {
+      return execute(z.undefined(), undefined, async (_unused, user) => {
+        const weights = await db.weightEntry.findMany({ where: { userId: user.id }, orderBy: { date: "desc" } });
+        return weights.map(weightView);
+      });
+    },
+  };
+}

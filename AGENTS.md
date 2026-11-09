@@ -2,7 +2,7 @@
 
 ## Current phase
 
-The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1 and 2 are complete: the Next.js shell and a local PostgreSQL/Prisma ORM 7 database are set up. Forms, journal screens, and AI integration are later tasks and are not authorized by the Sprint 2 request.
+The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–3 are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, and tested server-side business layer are set up. Forms, journal screens, and AI integration are later tasks and are not authorized by the Sprint 3 request.
 
 ## Project intent
 
@@ -14,6 +14,7 @@ Build a private, single-user nutrition and fitness journal with Next.js App Rout
 - Treat journal dates as date-only values, distinct from timestamps. Use the user's IANA timezone for the default day and display of event times.
 - Use decimal-safe arithmetic for consumed quantities, nutrients, weight, and derived totals. Each MealItem stores nutrition for its full consumed quantity; do not multiply its saved nutrient values by quantity again. Keep saved values as snapshots and mark estimates.
 - Scope every query and mutation to the local user on the server. A production or shared deployment needs authentication and access control before use.
+- Use the server-only journal service for future forms and approved AI drafts. Command schemas accept no `userId`; updates replace the full submitted record. Keep integration tests on `fitjournal_test`, never the development database.
 - Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
 - Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
 

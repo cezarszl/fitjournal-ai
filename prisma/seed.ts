@@ -2,6 +2,7 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { LOCAL_USER_ID } from "../src/lib/db/local-user";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -9,7 +10,7 @@ if (!connectionString) {
 }
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
-const userId = "local-development-user";
+const userId = LOCAL_USER_ID;
 const day = new Date("2026-11-09T00:00:00.000Z");
 
 async function main() {
