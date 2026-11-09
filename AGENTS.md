@@ -1,0 +1,25 @@
+# FitJournal AI agent guidance
+
+## Current phase
+
+The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1 and 2 are complete: the Next.js shell and a local PostgreSQL/Prisma ORM 7 database are set up. Forms, journal screens, and AI integration are later tasks and are not authorized by the Sprint 2 request.
+
+## Project intent
+
+Build a private, single-user nutrition and fitness journal with Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, PostgreSQL in Docker Compose, Prisma ORM, Zod, and Vitest. The MVP covers daily calendar dates, multi-item meals with nutrition for the full consumed quantity, running/tennis/gym/bodyweight activities, weight history, and CRUD. Structured strength exercises, AI input, and AI provenance are post-MVP features.
+
+## Architecture rules for implementation
+
+- Keep forms and future AI draft input on the same server-side Zod validation and persistence operations. AI output is an untrusted, editable draft; only explicit user approval may save it.
+- Treat journal dates as date-only values, distinct from timestamps. Use the user's IANA timezone for the default day and display of event times.
+- Use decimal-safe arithmetic for consumed quantities, nutrients, weight, and derived totals. Each MealItem stores nutrition for its full consumed quantity; do not multiply its saved nutrient values by quantity again. Keep saved values as snapshots and mark estimates.
+- Scope every query and mutation to the local user on the server. A production or shared deployment needs authentication and access control before use.
+- Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
+- Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
+
+## Working agreements
+
+- Read `docs/MVP.md` and `docs/DATABASE.md` before implementing related work. Explain significant design changes and tradeoffs to the user.
+- Check installed tools and current official compatibility before adding dependencies or changing major versions.
+- Keep changes focused. Add meaningful tests for business rules and persistence risks; avoid tests that merely copy the implementation.
+- Do not edit generated Prisma or shadcn/ui files by hand unless required for a concrete feature.

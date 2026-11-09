@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ActivityType {
+  RUN
+  TENNIS
+  GYM
+  BODYWEIGHT
+}
+
+model User {
+  id            String        @id @default(cuid())
+  timeZone      String        @default("Europe/Berlin")
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  dailyLogs     DailyLog[]
+  weightEntries WeightEntry[]
+}
+
+model DailyLog {
+  id         String     @id @default(cuid())
+  userId     String
+  date       DateTime   @db.Date
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meals      Meal[]
+  activities Activity[]
+
+  @@unique([userId, date])
+}
+
+model Meal {
+  id         String     @id @default(cuid())
+  dailyLogId String
+  name       String
+  eatenAt    DateTime?  @db.Timestamptz(3)
+  notes      String?
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+  dailyLog   DailyLog   @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+  items      MealItem[]
+
+  @@index([dailyLogId])
+}
+
+model MealItem {
+  id         String  @id @default(cuid())
+  mealId     String
+  name       String
+  quantity   Decimal @db.Decimal(10, 3)
+  unit       String
+  calories   Decimal @db.Decimal(10, 2)
+  proteinG   Decimal @db.Decimal(10, 2)
+  carbsG     Decimal @db.Decimal(10, 2)
+  fatG       Decimal @db.Decimal(10, 2)
+  isEstimate Boolean @default(false)
+  meal       Meal    @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([mealId])
+}
+
+model Activity {
+  id               String       @id @default(cuid())
+  dailyLogId       String
+  type             ActivityType
+  startedAt        DateTime?    @db.Timestamptz(3)
+  durationMinutes  Int?
+  distanceKm       Decimal?     @db.Decimal(10, 3)
+  caloriesBurned   Decimal?     @db.Decimal(10, 2)
+  energyIsEstimate Boolean      @default(false)
+  notes            String?
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  dailyLog         DailyLog     @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@index([dailyLogId])
+}
+
+model WeightEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @db.Date
+  weightKg  Decimal  @db.Decimal(6, 2)
+  notes     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
