@@ -11,7 +11,7 @@ export type ActivityRecord = {
   caloriesBurned: string | null;
   energyIsEstimate: boolean;
 };
-export type NutritionItem = { calories: string; proteinG: string; carbsG: string; fatG: string };
+export type NutritionItem = { calories: string; proteinG: string; carbsG: string; fatG: string; isEstimate?: boolean };
 export type DailyRecord = { date: string; meals: { items: NutritionItem[] }[]; activities: ActivityRecord[] };
 export type WeightRecord = { date: string; weightKg: string };
 
@@ -19,7 +19,8 @@ export type StatisticsDashboardData = {
   period: StatisticsPeriod;
   coverage: { mealDays: number; rangeDays: number };
   averages: NutritionTotals | null;
-  dailyNutrition: { date: string; hasMeals: boolean; totals: NutritionTotals | null }[];
+  dailyNutrition: { date: string; hasMeals: boolean; estimatedItemCount: number; totals: NutritionTotals | null }[];
+  dailyActivity: { date: string; hasActivityRecords: boolean; sessionCount: number; knownDurationMinutes: number; runningDistanceKm: string; byType: Record<ActivityKind, { count: number; durationMinutes: number }> }[];
   weight: {
     latest: WeightRecord | null;
     previous: WeightRecord | null;
@@ -82,6 +83,7 @@ export function aggregateStatistics(input: {
 }): StatisticsDashboardData {
   const byDate = new Map(input.dailyRecords.map((record) => [record.date, record]));
   const dailyNutrition: StatisticsDashboardData["dailyNutrition"] = [];
+  const dailyActivity: StatisticsDashboardData["dailyActivity"] = [];
   const mealDayTotals: NutritionTotals[] = [];
   for (let offset = 0; offset < input.period.dayCount; offset++) {
     const date = shiftCalendarDate(input.period.startDate, offset);
@@ -90,7 +92,24 @@ export function aggregateStatistics(input: {
     const hasMeals = (record?.meals.length ?? 0) > 0;
     const totals = hasMeals ? dailyNutritionTotals(record!.meals) : null;
     if (totals) mealDayTotals.push(totals);
-    dailyNutrition.push({ date, hasMeals, totals });
+    dailyNutrition.push({ date, hasMeals, estimatedItemCount: record?.meals.reduce((n, meal) => n + meal.items.filter((item) => item.isEstimate).length, 0) ?? 0, totals });
+    const activityTypes = emptyActivityGroups();
+    let dailyRunDistance = new Decimal(0);
+    let durationMinutes = 0;
+    for (const activity of record?.activities ?? []) {
+      activityTypes[activity.type].count++;
+      if (activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440) {
+        activityTypes[activity.type].durationMinutes += activity.durationMinutes;
+        durationMinutes += activity.durationMinutes;
+      }
+      if (activity.type === "RUN") {
+        const distance = positiveDecimal(activity.distanceKm);
+        if (distance) dailyRunDistance = dailyRunDistance.plus(distance);
+      }
+    }
+    const activities = record?.activities ?? [];
+    dailyActivity.push({ date, hasActivityRecords: activities.length > 0, sessionCount: activities.length,
+      knownDurationMinutes: durationMinutes, runningDistanceKm: dailyRunDistance.toDecimalPlaces(3).toString(), byType: activityTypes });
   }
 
   const byType = emptyActivityGroups();
@@ -150,6 +169,7 @@ export function aggregateStatistics(input: {
     coverage: { mealDays: mealDayTotals.length, rangeDays: input.period.dayCount },
     averages: averageNutrition(mealDayTotals),
     dailyNutrition,
+    dailyActivity,
     weight: { latest, previous, changeKg, measurements: [...input.weightsInRange] },
     activities: {
       sessionCount,

@@ -6,6 +6,7 @@
 User 1 ── * DailyLog 1 ── * Meal 1 ── * MealItem
                   └────── * Activity
 User 1 ── * WeightEntry
+User 1 ── 0..1 UserGoals
 ```
 
 One `DailyLog` exists per user and calendar date at most. It may be created when the first meal or activity is saved. `WeightEntry` is separate, so weight history does not depend on a daily log. The schema below is implemented in `prisma/schema.prisma`, with an initial migration in `prisma/migrations/`.
@@ -35,6 +36,20 @@ model User {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   dailyLogs     DailyLog[]
   weightEntries WeightEntry[]
+  goals         UserGoals?
+}
+
+model UserGoals {
+  userId                  String   @id
+  dailyCalories           Decimal? @db.Decimal(10, 2)
+  dailyProteinG           Decimal? @db.Decimal(10, 2)
+  dailyCarbsG             Decimal? @db.Decimal(10, 2)
+  dailyFatG                Decimal? @db.Decimal(10, 2)
+  targetWeightKg           Decimal? @db.Decimal(6, 2)
+  weeklyRunningDistanceKm  Decimal? @db.Decimal(10, 3)
+  createdAt                DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(3)
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model DailyLog {
@@ -111,6 +126,8 @@ model WeightEntry {
 ```
 
 `DailyLog` has no free-text notes initially; add them when the journal UI has a concrete use for them. Meal items are snapshots, not references to a food catalog. Activity fields are intentionally optional because a gym session may have duration but no distance. The four requested types are represented by one enum; structured strength exercises (sets, reps, load) are post-MVP. AI provenance is also post-MVP and is absent from this schema.
+
+`UserGoals` is an additive, one-row-per-user table. Every target is nullable and independently editable; no values are seeded or assumed. Nutrition goals need not arithmetically match each other or calories. Targets are personal tracking comparisons, not prescribed recommendations. The foreign key cascades when its owning user is removed. The Sprint 8A migration is `prisma/migrations/20261110082028_add_user_goals/migration.sql`; review it before applying it. It only creates this table and its user foreign key and does not alter or backfill existing tables.
 
 ## Date and timezone contract
 

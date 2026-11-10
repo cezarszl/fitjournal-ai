@@ -24,7 +24,7 @@ The MVP uses manual forms. Natural-language input is a later phase: it produces 
 3. Meals, activities, and weight have different rules. Keep their Zod schemas and feature operations separate, even though they share date parsing and persistence conventions.
 4. A one-row `DailyLog` per user/date needs a database uniqueness constraint; a form check alone is vulnerable to duplicate submissions.
 5. Client validation is for feedback. All writes also need server validation, user scoping, and an explicit save step.
-6. Avoid a generic entry table, food catalog, goal engine, AI queue, event bus, and cached daily totals until a concrete use case needs them.
+6. Avoid a generic entry table, food catalog, AI queue, event bus, and cached daily totals until a concrete use case needs them. Personal targets are simple nullable values and do not form a recommendation engine.
 
 ## After the MVP
 
@@ -38,6 +38,7 @@ The MVP uses manual forms. Natural-language input is a later phase: it produces 
 3. Create, edit, or delete an activity with type, optional duration/distance/energy, and notes.
 4. Create, edit, or delete one weight measurement for a date; show weight history ordered by date.
 5. Later: enter natural language, inspect and edit the draft, then explicitly save it through the same write path.
+6. Configure optional personal targets and request a one-off daily or seven-day AI review. The review is educational, uses only persisted data, and is not stored.
 
 ## Suggested feature-oriented structure (after approval)
 
@@ -85,7 +86,7 @@ Sources: [Next.js installation](https://nextjs.org/docs/app/getting-started/inst
 
 ## Current boundary
 
-The architecture was reviewed and Sprints 1–7 are complete. The daily journal's meal, activity, and weight CRUD use Server Actions that delegate to the existing journal service. AI Quick Entry has a mock-first editable draft and explicit approval path; see `docs/AI.md`. The `/statistics` page provides deterministic, read-only analytics for 7-, 30-, and 90-day ranges, anchored to the local user's current calendar date. Its server-side Prisma queries scope to the local user and never create `DailyLog` rows; its aggregation functions preserve missing meal days as null and calculate averages only across meal-recorded days. Recharts receives only derived, serialized data. Authentication remains future work. The homepage redirects to today's date in the configured user timezone; opening an empty date does not create a `DailyLog`.
+The architecture was reviewed and Sprints 1–7 are complete. Sprint 8A adds `/goals` backed by an optional `UserGoals` row per user, with independently nullable decimal targets and no defaults. Journal comparisons distinguish a missing meal record from recorded zero intake. The daily and weekly AI Coach uses server-fetched journal/statistics data and existing configured OpenAI/mock modes only after an explicit Analyze action. Feedback is schema-validated and remains ephemeral; it does not write journal data or persist analysis history. OpenAI receives minimized structured data without IDs or free-text notes. The additive goals schema and migration are drafted but await review before application. Authentication remains future work. The homepage redirects to today's date in the configured user timezone; opening an empty date does not create a `DailyLog`.
 
 The meal form keeps quantities and nutrient totals as decimal strings and uses `decimal.js` for browser-side live sums. Saved nutrient values cover the full consumed quantity; changing a quantity does not automatically recalculate the nutrients. An optional eating time is interpreted in the user's configured IANA timezone on the server. Times skipped or repeated by daylight-saving transitions require correction rather than an implicit timezone guess. The UI uses a small set of shadcn/ui controls and system light/dark colors.
 

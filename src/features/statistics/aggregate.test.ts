@@ -17,8 +17,8 @@ describe("statistics aggregation", () => {
     expect(result.averages).toEqual({ calories: "100.1", proteinG: "10", carbsG: "15", fatG: "2.5" });
     expect(result.dailyNutrition[0]).toMatchObject({ hasMeals: true, totals: { calories: "200.25" } });
     expect(result.dailyNutrition[1]).toMatchObject({ hasMeals: true, totals: { calories: "0" } });
-    expect(result.dailyNutrition[2]).toEqual({ date: "2026-01-03", hasMeals: false, totals: null });
-    expect(result.dailyNutrition[6]).toEqual({ date: "2026-01-07", hasMeals: false, totals: null });
+    expect(result.dailyNutrition[2]).toEqual({ date: "2026-01-03", hasMeals: false, estimatedItemCount: 0, totals: null });
+    expect(result.dailyNutrition[6]).toEqual({ date: "2026-01-07", hasMeals: false, estimatedItemCount: 0, totals: null });
   });
 
   it("aggregates run pace by total valid duration divided by total valid distance", () => {
@@ -51,5 +51,14 @@ describe("statistics aggregation", () => {
     const empty = aggregateStatistics({ period, dailyRecords: [], weightsInRange: [], latestWeights: [] });
     expect(empty.weight).toEqual({ latest: null, previous: null, changeKg: null, measurements: [] });
     expect(empty.dailyNutrition.every((day) => day.totals === null)).toBe(true);
+  });
+
+  it("preserves per-day activity facts and marks dates without activity records", () => {
+    const result = aggregateStatistics({ period, dailyRecords: [{ date: "2026-01-01", meals: [], activities: [
+      { type: "RUN", durationMinutes: 30, distanceKm: "5.25", caloriesBurned: null, energyIsEstimate: false },
+      { type: "TENNIS", durationMinutes: null, distanceKm: null, caloriesBurned: null, energyIsEstimate: false },
+    ] }], weightsInRange: [], latestWeights: [] });
+    expect(result.dailyActivity[0]).toMatchObject({ hasActivityRecords: true, sessionCount: 2, knownDurationMinutes: 30, runningDistanceKm: "5.25" });
+    expect(result.dailyActivity[1]).toMatchObject({ hasActivityRecords: false, sessionCount: 0, runningDistanceKm: "0" });
   });
 });

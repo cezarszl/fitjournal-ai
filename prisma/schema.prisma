@@ -20,6 +20,20 @@ model User {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   dailyLogs     DailyLog[]
   weightEntries WeightEntry[]
+  goals         UserGoals?
+}
+
+model UserGoals {
+  userId                  String   @id
+  dailyCalories           Decimal? @db.Decimal(10, 2)
+  dailyProteinG           Decimal? @db.Decimal(10, 2)
+  dailyCarbsG             Decimal? @db.Decimal(10, 2)
+  dailyFatG               Decimal? @db.Decimal(10, 2)
+  targetWeightKg          Decimal? @db.Decimal(6, 2)
+  weeklyRunningDistanceKm Decimal? @db.Decimal(10, 3)
+  createdAt               DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @db.Timestamptz(3)
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model DailyLog {

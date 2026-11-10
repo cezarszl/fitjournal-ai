@@ -25,9 +25,9 @@ export function estimateOpenAIUsageCost(model: string, usage: OpenAIUsage): stri
   return cost.toDecimalPlaces(8, Decimal.ROUND_HALF_UP).toFixed(8);
 }
 
-export function openAIUsageLogEvent(model: string, usage: OpenAIUsage | null, durationMs: number) {
+export function openAIUsageLogEvent(model: string, usage: OpenAIUsage | null, durationMs: number, event = "quick_entry.openai.complete") {
   return {
-    event: "quick_entry.openai.complete",
+    event,
     model,
     inputTokens: usage?.input_tokens ?? null,
     cachedInputTokens: usage?.input_tokens_details?.cached_tokens ?? null,
