@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSchema, mapDraftToCommands, type EntryDraft } from "./draft-schema";
+import { draftSchema, mapDraftToCommands, prepareModelDraft, type EntryDraft } from "./draft-schema";
 import { modelDraftSchema } from "./draft-schema";
 import { zodTextFormat } from "openai/helpers/zod";
 
@@ -25,6 +25,19 @@ describe("quick-entry draft boundary", () => {
     const missing = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, calories: null }] }] };
     expect(draftSchema.safeParse(missing).success).toBe(true);
     expect(mapDraftToCommands(missing, "2026-07-08", "Europe/Berlin")).toMatchObject({ ok: false, issues: expect.arrayContaining([expect.objectContaining({ path: "meals.0.items.0.calories" })]) });
+  });
+  it("keeps known-quantity nutritional values as editable estimates for the full amount", () => {
+    const modeled = prepareModelDraft({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, quantity: "120", unit: "g", calories: "106.80", proteinG: "1.32", carbsG: "27.36", fatG: "0.36", isEstimate: false }] }] });
+    expect(draftSchema.safeParse(modeled).success).toBe(true);
+    expect(modeled.meals[0].items[0]).toMatchObject({ quantity: "120", unit: "g", calories: "106.80", isEstimate: true });
+    const mapped = mapDraftToCommands(modeled, "2026-07-08", "Europe/Berlin");
+    expect(mapped.ok && mapped.meals[0].items[0]).toMatchObject({ quantity: "120", calories: "106.80", isEstimate: true });
+  });
+  it("clears nutrition and requests clarification when consumed amount or unit is missing", () => {
+    const modeled = prepareModelDraft({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, quantity: null, unit: null, isEstimate: true }] }] });
+    expect(modeled.meals[0].items[0]).toMatchObject({ quantity: null, unit: null, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false });
+    expect(modeled.clarificationNeeds).toContain("Rice: add the consumed quantity and unit before nutrition can be estimated.");
+    expect(mapDraftToCommands(modeled, "2026-07-08", "Europe/Berlin").ok).toBe(false);
   });
   it("rejects unsupported units and invalid quantities at approval", () => {
     const invalid = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, unit: "stone", quantity: "-2" }] }] };

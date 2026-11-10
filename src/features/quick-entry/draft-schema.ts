@@ -24,6 +24,28 @@ export const modelDraftSchema = z.strictObject({
 });
 export type EntryDraft = z.infer<typeof modelDraftSchema>;
 
+/** Apply conservative nutrition rules to valid, untrusted provider output. */
+export function prepareModelDraft(draft: EntryDraft): EntryDraft {
+  const clarificationNeeds = [...draft.clarificationNeeds];
+  const meals = draft.meals.map((meal) => ({
+    ...meal,
+    items: meal.items.map((item) => {
+      const amountKnown = Boolean(item.quantity?.trim() && item.unit?.trim());
+      if (!amountKnown) {
+        const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");
+        const message = `${item.name}: add the consumed quantity and unit before nutrition can be estimated.`;
+        if (!clarificationNeeds.includes(message)) clarificationNeeds.push(message);
+        return { ...item, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false,
+          assumption: hasNutrition ? "Nutrition was omitted because the consumed amount or unit is unknown." : item.assumption };
+      }
+
+      const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");
+      return { ...item, isEstimate: hasNutrition ? true : item.isEstimate };
+    }),
+  }));
+  return { ...draft, meals, clarificationNeeds };
+}
+
 export const draftSchema = modelDraftSchema.superRefine((draft, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
   if (draft.meals.length > 5) issue(["meals"], "Use at most five meals");
@@ -35,6 +57,9 @@ export const draftSchema = modelDraftSchema.superRefine((draft, ctx) => {
     for (const [j, item] of meal.items.entries()) {
       if (!item.name.trim() || item.name.length > 120) issue(["meals", i, "items", j, "name"], "Enter a food name up to 120 characters");
       if (item.unit && item.unit.length > 30) issue(["meals", i, "items", j, "unit"], "Use a unit up to 30 characters");
+      if ((!item.quantity?.trim() || !item.unit?.trim()) && [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "")) {
+        issue(["meals", i, "items", j], "Nutrition requires a known consumed quantity and unit");
+      }
     }
   }
   for (const [i, activity] of draft.activities.entries()) {

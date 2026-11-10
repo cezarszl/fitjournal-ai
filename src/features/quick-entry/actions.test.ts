@@ -18,6 +18,24 @@ describe("quick-entry actions", () => {
     expect((await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice and ran 5 km" })).ok).toBe(true);
     expect(createEntriesAtomically).not.toHaveBeenCalled();
   });
+  it("keeps populated food nutrition estimates flagged in an editable draft", async () => {
+    analyze.mockResolvedValue({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, isEstimate: false }] }] });
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate 100 g rice" });
+    expect(result).toMatchObject({ ok: true, value: { meals: [{ items: [{ quantity: "100", calories: "130", isEstimate: true }] }] } });
+    expect(createEntriesAtomically).not.toHaveBeenCalled();
+  });
+  it("removes provider nutrition when the consumed amount is missing and asks for clarification", async () => {
+    analyze.mockResolvedValue({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, quantity: null, unit: null }] }] });
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate some rice" });
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        meals: [{ items: [{ quantity: null, unit: null, calories: null, proteinG: null, carbsG: null, fatG: null }] }],
+        clarificationNeeds: [expect.stringContaining("quantity and unit")],
+      },
+    });
+    expect(createEntriesAtomically).not.toHaveBeenCalled();
+  });
   it("blocks oversized input before provider access", async () => {
     expect((await analyzeQuickEntryAction({ date: "2026-07-08", text: "x".repeat(2001) })).ok).toBe(false);
     expect(analyze).not.toHaveBeenCalled();
@@ -30,6 +48,11 @@ describe("quick-entry actions", () => {
   });
   it("rejects an incomplete edited draft without persistence", async () => {
     const invalid = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, quantity: null }] }] };
+    expect((await approveQuickEntryAction({ date: "2026-07-08", draft: invalid })).ok).toBe(false);
+    expect(createEntriesAtomically).not.toHaveBeenCalled();
+  });
+  it("rejects invalid estimated nutrition before persistence", async () => {
+    const invalid = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, calories: "-1" }] }] };
     expect((await approveQuickEntryAction({ date: "2026-07-08", draft: invalid })).ok).toBe(false);
     expect(createEntriesAtomically).not.toHaveBeenCalled();
   });

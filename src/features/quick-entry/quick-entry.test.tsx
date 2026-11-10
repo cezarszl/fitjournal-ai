@@ -14,6 +14,22 @@ const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, it
 describe("quick-entry review UI", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
+  it("shows AI-estimated nutrition as editable and updates decimal-safe meal totals", async () => {
+    const user = userEvent.setup();
+    const estimated: EntryDraft = { meals: [{ name: "Meal", time: null, notes: null, items: [{ name: "Banana", quantity: "120", unit: "g", calories: "106.80", proteinG: "1.32", carbsG: "27.36", fatG: "0.36", isEstimate: true, assumption: "Assumes a raw medium banana; general composition estimate." }] }], activities: [], assumptions: [], warnings: ["Nutrition is approximate; verify the variety and edible amount."], clarificationNeeds: [], mentionedDate: null };
+    analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: estimated });
+    render(<QuickEntry date="2026-07-08" />);
+    await user.type(screen.getByLabelText("What did you eat or do?"), "Ate a banana, about 120 g");
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(await screen.findByText("Review draft")).toBeTruthy();
+    expect((screen.getByLabelText("AI nutrition estimate · review before saving; not verified label data") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Calories (kcal) · full quantity") as HTMLInputElement).value).toBe("106.80");
+    expect(screen.getByText(/Meal total: 106\.8 kcal · P 1\.32 g · C 27\.36 g · F 0\.36 g/)).toBeTruthy();
+    await user.clear(screen.getByLabelText("Calories (kcal) · full quantity"));
+    await user.type(screen.getByLabelText("Calories (kcal) · full quantity"), "120.5");
+    expect(screen.getByText(/Meal total: 120\.5 kcal · P 1\.32 g · C 27\.36 g · F 0\.36 g/)).toBeTruthy();
+    expect(approveQuickEntryAction).not.toHaveBeenCalled();
+  });
   it("allows edits and removing a proposal, then protects approval from duplicate clicks", async () => {
     const user = userEvent.setup();
     analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: draft });

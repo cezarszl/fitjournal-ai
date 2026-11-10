@@ -7,7 +7,7 @@ import { localTimeZone } from "@/features/journal/local-time-zone";
 import { calendarDateSchema } from "@/lib/dates/calendar-date";
 import { configuredProvider } from "./provider";
 import { ProviderError } from "./provider-error";
-import { draftSchema, mapDraftToCommands, type EntryDraft } from "./draft-schema";
+import { draftSchema, mapDraftToCommands, modelDraftSchema, prepareModelDraft, type EntryDraft } from "./draft-schema";
 
 type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE"; message: string; issues?: { path: string; message: string }[] };
 type QuickResult<T> = { ok: true; value: T } | { ok: false; error: QuickError };
@@ -19,7 +19,9 @@ export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult
   if (!parsed.success) return { ok: false, error: { code: "VALIDATION", message: "Enter a description of 3–2000 characters and choose a valid date.", issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) } };
   try {
     const untrusted = await configuredProvider().analyze(parsed.data.text, parsed.data.date);
-    const draft = draftSchema.safeParse(untrusted);
+    const modelDraft = modelDraftSchema.safeParse(untrusted);
+    if (!modelDraft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
+    const draft = draftSchema.safeParse(prepareModelDraft(modelDraft.data));
     if (!draft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
     const textDates = [...new Set(parsed.data.text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [])];
     const validMentionedDate = textDates.find((mentioned) => calendarDateSchema.safeParse(mentioned).success);
