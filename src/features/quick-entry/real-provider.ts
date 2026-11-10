@@ -4,13 +4,22 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { modelDraftSchema, type EntryDraft } from "./draft-schema";
 import { ProviderError } from "./provider-error";
+import { classifyOpenAIError, openAIUsageLogEvent } from "./openai-usage";
 
 export async function analyzeWithOpenAI(text: string, selectedDate: string): Promise<EntryDraft> {
   if (!process.env.OPENAI_API_KEY) throw new ProviderError("CONFIG", "Set OPENAI_API_KEY on the server before enabling OpenAI mode.");
-  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 12_000, maxRetries: 0 });
+  const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 60_000, maxRetries: 0 });
+  const model = process.env.OPENAI_MODEL || "gpt-5.4-mini";
+  const startedAt = Date.now();
+  let usageLogged = false;
+  const logUsage = (usage: Parameters<typeof openAIUsageLogEvent>[1]) => {
+    // Deliberately log only fixed metadata. Never include input, output, key, or provider error text.
+    console.info("fitjournal.ai", JSON.stringify(openAIUsageLogEvent(model, usage, Date.now() - startedAt)));
+    usageLogged = true;
+  };
   try {
     const response = await client.responses.parse({
-      model: process.env.OPENAI_MODEL || "gpt-5.4-mini",
+      model,
       store: false,
       max_output_tokens: 3000,
       input: [
@@ -19,17 +28,25 @@ export async function analyzeWithOpenAI(text: string, selectedDate: string): Pro
       ],
       text: { format: zodTextFormat(modelDraftSchema, "journal_draft") },
     });
+    logUsage(response.usage ?? null);
     if (response.status !== "completed" || !response.output_parsed) throw new ProviderError("MALFORMED", "The AI response was incomplete. Please try a shorter description.");
     return response.output_parsed;
   } catch (error) {
     if (error instanceof ProviderError) throw error;
-    if (error instanceof Error && (error.name.includes("Timeout") || error.name.includes("Abort"))) throw new ProviderError("TIMEOUT", "The AI request timed out. Try a shorter description.");
-    if (error instanceof OpenAI.APIError) {
-      if (error.status === 401 || error.status === 403) throw new ProviderError("AUTH", "The API key was rejected. Check the server configuration.");
-      if (error.status === 429 || error.status === 402) throw new ProviderError("QUOTA", "The API is rate limited or billing is unavailable. Try again later or use mock mode.");
-      if (error.status === 404 || error.status === 400) throw new ProviderError("MODEL", "The configured model or structured output request is unavailable.");
-      throw new ProviderError("UNAVAILABLE", "The AI service is unavailable. Try again later.");
+    if (error instanceof OpenAI.APIConnectionTimeoutError) {
+      if (!usageLogged) logUsage(null);
+
+      throw new ProviderError(
+        "TIMEOUT",
+        "The AI request timed out. Please try again.",
+      );
     }
+    if (error instanceof OpenAI.APIError) {
+      if (!usageLogged) logUsage(null);
+      const classified = classifyOpenAIError(error.status, error.code);
+      throw new ProviderError(classified.code, classified.message);
+    }
+    if (!usageLogged) logUsage(null);
     throw new ProviderError("UNAVAILABLE", "The AI service could not process this description.");
   }
 }
