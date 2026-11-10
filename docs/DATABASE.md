@@ -172,7 +172,7 @@ The local user is a seed record, not authentication. Do not expose this database
 
 ## Food library and reusable meal snapshots (Sprint 8B)
 
-The Sprint 8B schema is drafted in `prisma/schema.prisma`; migration `prisma/migrations/20261110101500_food_library_and_meal_templates/migration.sql` is **not yet applied and awaits user review**. It adds the enums `FoodReferenceUnit (G, ML)` and `NutritionSource (USER_LABEL, ESTIMATE)`, user-owned `FoodProduct` and `MealTemplate` rows, and `MealTemplateItem` snapshots. A food reference stores `referenceQuantity` and `referenceUnit` plus nutrient totals for exactly that reference amount. Both grams and millilitres are supported. Every nutrition amount and quantity uses Prisma Decimal.
+The Sprint 8B schema is implemented in `prisma/schema.prisma`; migration `prisma/migrations/20261110101500_food_library_and_meal_templates/migration.sql` is committed and applied. It adds the enums `FoodReferenceUnit (G, ML)` and `NutritionSource (USER_LABEL, ESTIMATE)`, user-owned `FoodProduct` and `MealTemplate` rows, and `MealTemplateItem` snapshots. A food reference stores `referenceQuantity` and `referenceUnit` plus nutrient totals for exactly that reference amount. Both grams and millilitres are supported. Every nutrition amount and quantity uses Prisma Decimal.
 
 The migration also adds nullable `foodProductId` and `nutritionSource` columns to existing `MealItem` records. Existing rows remain unchanged and have null values. A linked MealItem keeps its own quantity, unit, nutrient totals, estimate flag, and source snapshot. Deleting or editing a product never recalculates historical meals. Product links from MealItem and MealTemplateItem use `ON DELETE SET NULL`; their copied snapshots remain. Deleting a template cascades to its own template items, while deleting the owning user cascades to that user's products and templates. No existing table is dropped, truncated, or backfilled.
 
@@ -180,7 +180,7 @@ The migration also adds nullable `foodProductId` and `nutritionSource` columns t
 
 Product nutrition scales from its stated reference to a consumed amount with `decimal.js`, then rounds each nutrient to two decimal places using `ROUND_HALF_UP` to match `MealItem`'s `DECIMAL(10,2)`. Only g↔kg and ml↔l are compatible conversions. Pieces and servings cannot be converted to mass or volume without an explicit conversion factor, which this sprint does not model. Saved MealItem nutrients are already totals for the entire consumed quantity and are never scaled again when a meal or template is replayed.
 
-The food and template migration must be reviewed before running `prisma migrate deploy` on any database. `pnpm test:db` automatically applies pending migrations to `fitjournal_test`, so do not run it until the migration has been approved. Generated-client creation and schema validation do not apply the migration.
+The food and template migration has been reviewed, committed, and applied. `pnpm test:db` automatically applies any future pending migrations to the isolated `fitjournal_test` database; it does not reset or truncate it. Generated-client creation and schema validation do not apply migrations.
 
 ## Business layer and test database (Sprint 3)
 

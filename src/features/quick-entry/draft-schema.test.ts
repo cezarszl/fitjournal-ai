@@ -3,7 +3,7 @@ import { draftSchema, mapDraftToCommands, prepareModelDraft, type EntryDraft } f
 import { modelDraftSchema } from "./draft-schema";
 import { zodTextFormat } from "openai/helpers/zod";
 
-const item = { name: "Rice", quantity: "150", unit: "g", calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45", isEstimate: true, assumption: "Mock estimate", productSuggestion: null, selectedProductId: null };
+const item = { name: "Rice", quantity: "150", unit: "g", calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45", isEstimate: true, assumption: "Mock estimate", productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null };
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: [{ type: "RUN", time: "18:00", durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
 
 describe("quick-entry draft boundary", () => {
@@ -48,7 +48,7 @@ describe("quick-entry draft boundary", () => {
   });
   it("keeps local food matches as suggestions until the user explicitly selects one", () => {
     const productSuggestion = { id: "food-1", name: "Rice", brand: "Label", referenceQuantity: "100", referenceUnit: "G" as const, calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", nutritionSource: "USER_LABEL" as const };
-    const suggested = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, productSuggestion, selectedProductId: null }] }] };
+    const suggested = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, productSuggestions: [productSuggestion], selectedProductId: null }] }] };
     const notSelected = mapDraftToCommands(suggested, "2026-07-08", "Europe/Berlin");
     expect(notSelected.ok && notSelected.meals[0].items[0].foodProductId).toBeNull();
     const selected = { ...suggested, meals: [{ ...suggested.meals[0], items: [{ ...suggested.meals[0].items[0], selectedProductId: productSuggestion.id, calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45" }] }] };

@@ -1,6 +1,7 @@
 import "server-only";
 import type { FoodProduct, MealTemplate, MealTemplateItem, PrismaClient } from "@/generated/prisma/client";
 import { LOCAL_USER_ID } from "@/lib/db/local-user";
+import { foodNamesMatch } from "./name-matching";
 import { createFoodProductSchema, createMealTemplateSchema, deleteFoodProductSchema, deleteMealTemplateSchema, saveMealAsTemplateSchema, updateFoodProductSchema, updateMealTemplateSchema } from "./schema";
 
 type ResolveUser = (db: PrismaClient) => Promise<{ id: string } | null>;
@@ -49,8 +50,10 @@ export function createFoodLibraryService(db: PrismaClient, resolveUser: ResolveU
         const owner = await userId(); if (!owner) return failed("Run pnpm db:seed to create the local user.");
         const candidates = [...new Set(names.map((name) => name.trim()).filter(Boolean))].slice(0, 50);
         if (!candidates.length) return { ok: true, value: [] };
-        const rows = await db.foodProduct.findMany({ where: { userId: owner, name: { in: candidates, mode: "insensitive" } } });
-        return { ok: true, value: rows.map(productView) };
+        // The personal library is small. Match normalized full names locally so accent, whitespace,
+        // punctuation, and explicit common aliases work without broad/fuzzy identity claims.
+        const rows = await db.foodProduct.findMany({ where: { userId: owner }, orderBy: [{ name: "asc" }, { brand: "asc" }] });
+        return { ok: true, value: rows.filter((product) => candidates.some((name) => foodNamesMatch(name, product.name))).map(productView) };
       } catch { return failed("Food products could not be matched."); }
     },
     async listTemplates(): Promise<FoodResult<MealTemplateView[]>> {

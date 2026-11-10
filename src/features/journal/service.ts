@@ -14,6 +14,8 @@ import {
 } from "@/lib/dates/calendar-date";
 import { LOCAL_USER_ID } from "@/lib/db/local-user";
 import { dailyNutritionTotals, mealNutritionTotals, type NutritionTotals } from "@/lib/nutrition/totals";
+import { foodNamesMatch, normalizeFoodName } from "@/features/foods/name-matching";
+import { nutrientSchema } from "@/lib/validation/fields";
 
 export type ErrorCode = "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "LOCAL_USER_MISSING" | "INVALID_TIME_ZONE" | "DATABASE";
 export type ServiceError = {
@@ -152,10 +154,10 @@ function requireMatchingDay(instant: string | null | undefined, date: string, ti
   }
 }
 
-async function transactionWithDayRetry<T>(db: PrismaClient, work: (tx: Transaction) => Promise<T>): Promise<T> {
+async function transactionWithDayRetry<T>(db: PrismaClient, work: (tx: Transaction) => Promise<T>, serializable = false): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await db.$transaction(work);
+      return await db.$transaction(work, serializable ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : undefined);
     } catch (error) {
       const retryable = error instanceof Prisma.PrismaClientKnownRequestError &&
         (error.code === "P2002" || error.code === "P2034");
@@ -208,6 +210,18 @@ const createEntriesSchema = z.strictObject({
   date: calendarDateSchema,
   meals: z.array(createMealSchema).max(5),
   activities: z.array(createActivitySchema).max(5),
+}).refine((data) => data.meals.length + data.activities.length > 0, "Select at least one entry");
+const approvedFoodSchema = z.strictObject({
+  mealIndex: z.number().int().min(0).max(4), itemIndex: z.number().int().min(0).max(19),
+  name: z.string().trim().min(1).max(120), brand: z.string().trim().max(120).nullable(),
+  referenceQuantity: z.literal("100"), referenceUnit: z.enum(["G", "ML"]),
+  calories: nutrientSchema, proteinG: nutrientSchema, carbsG: nutrientSchema, fatG: nutrientSchema,
+});
+const approveEntriesSchema = z.strictObject({
+  date: calendarDateSchema,
+  meals: z.array(createMealSchema).max(5), activities: z.array(createActivitySchema).max(5),
+  foods: z.array(approvedFoodSchema).max(100).default([]),
+  saveTemplate: z.strictObject({ mealIndex: z.number().int().min(0).max(4), name: z.string().trim().min(1).max(120) }).nullable().default(null),
 }).refine((data) => data.meals.length + data.activities.length > 0, "Select at least one entry");
 
 export function createJournalService(
@@ -344,6 +358,84 @@ export function createJournalService(
         return {
           meals: created.meals.map((meal) => mealView(meal, data.date)),
           activities: created.activities.map((activity) => activityView(activity, data.date)),
+        };
+      });
+    },
+
+    approveEntriesAtomically(input: unknown): Promise<Result<{ meals: MealView[]; activities: ActivityView[]; productsSaved: number; templateSaved: boolean }>> {
+      return execute(approveEntriesSchema, input, async (data, user) => {
+        for (const meal of data.meals) {
+          if (meal.date !== data.date) throw new ExpectedError("VALIDATION", "Meal date differs from selected date");
+          requireMatchingDay(meal.eatenAt, data.date, user.timeZone, "eatenAt");
+        }
+        for (const activity of data.activities) {
+          if (activity.date !== data.date) throw new ExpectedError("VALIDATION", "Activity date differs from selected date");
+          requireMatchingDay(activity.startedAt, data.date, user.timeZone, "startedAt");
+        }
+        const productKeys = new Set<string>();
+        for (const product of data.foods) {
+          const key = `${product.mealIndex}:${product.itemIndex}`;
+          if (productKeys.has(key)) throw new ExpectedError("VALIDATION", "An ingredient can only create one product");
+          productKeys.add(key);
+          if (!data.meals[product.mealIndex]?.items[product.itemIndex]) throw new ExpectedError("VALIDATION", "A saved product must refer to a reviewed meal ingredient");
+        }
+        if (data.saveTemplate && !data.meals[data.saveTemplate.mealIndex]) throw new ExpectedError("VALIDATION", "Choose a meal to save as a template");
+
+        const created = await transactionWithDayRetry(db, async (tx) => {
+          const existingProducts = await tx.foodProduct.findMany({ where: { userId: user.id }, select: { name: true } });
+          for (const product of data.foods) {
+            if (existingProducts.some((existing) => foodNamesMatch(product.name, existing.name))) {
+              throw new ExpectedError("CONFLICT", `“${product.name}” may already be in your Food Library. Select that product instead; no entries were saved.`);
+            }
+            existingProducts.push({ name: product.name });
+          }
+          if (data.saveTemplate) {
+            const templates = await tx.mealTemplate.findMany({ where: { userId: user.id }, select: { name: true } });
+            if (templates.some((template) => normalizeFoodName(data.saveTemplate!.name) === normalizeFoodName(template.name))) {
+              throw new ExpectedError("CONFLICT", `A saved meal named “${data.saveTemplate.name}” already exists. Rename it before approval.`);
+            }
+          }
+
+          const productIds = new Map<string, string>();
+          for (const product of data.foods) {
+            const row = await tx.foodProduct.create({ data: {
+              userId: user.id, name: product.name, brand: product.brand,
+              referenceQuantity: "100", referenceUnit: product.referenceUnit,
+              calories: product.calories, proteinG: product.proteinG, carbsG: product.carbsG, fatG: product.fatG,
+              nutritionSource: "ESTIMATE",
+            }, select: { id: true } });
+            productIds.set(`${product.mealIndex}:${product.itemIndex}`, row.id);
+          }
+
+          const mealsToSave = data.meals.map((meal, mealIndex) => ({ ...meal, items: meal.items.map((item, itemIndex) => {
+            const productId = productIds.get(`${mealIndex}:${itemIndex}`);
+            return productId ? { ...item, foodProductId: productId, nutritionSource: "ESTIMATE" as const, isEstimate: true } : item;
+          }) }));
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          const meals = [];
+          const activities = [];
+          for (const meal of mealsToSave) meals.push(await createMealInDay(tx, user.id, day.id, meal));
+          for (const activity of data.activities) activities.push(await createActivityInDay(tx, day.id, activity));
+
+          if (data.saveTemplate) {
+            const source = meals[data.saveTemplate.mealIndex];
+            await tx.mealTemplate.create({ data: {
+              userId: user.id, name: data.saveTemplate.name, description: null,
+              items: { create: source.items.map((item) => ({
+                foodProductId: item.foodProductId, nutritionSource: item.nutritionSource,
+                ingredientName: item.name, quantity: item.quantity, unit: item.unit,
+                calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG,
+                isEstimate: item.isEstimate,
+              })) },
+            } });
+          }
+          return { meals, activities, productsSaved: productIds.size, templateSaved: Boolean(data.saveTemplate) };
+        }, true);
+        return {
+          meals: created.meals.map((meal) => mealView(meal, data.date)),
+          activities: created.activities.map((activity) => activityView(activity, data.date)),
+          productsSaved: created.productsSaved,
+          templateSaved: created.templateSaved,
         };
       });
     },

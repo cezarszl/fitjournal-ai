@@ -35,7 +35,12 @@ export const modelDraftSchema = z.strictObject({
 });
 export type ModelEntryDraft = z.infer<typeof modelDraftSchema>;
 const clientDraftSchema = z.strictObject({
-  meals: z.array(z.strictObject({ ...modelMealFields, items: z.array(z.strictObject({ ...modelItemFields, productSuggestion: modelProductSuggestionSchema.nullable(), selectedProductId: z.string().nullable() })) })),
+  meals: z.array(z.strictObject({ ...modelMealFields, items: z.array(z.strictObject({
+    ...modelItemFields,
+    productSuggestions: z.array(modelProductSuggestionSchema).max(5),
+    selectedProductId: z.string().nullable(),
+    saveToLibrary: z.boolean(), libraryName: z.string().trim().min(1).max(120), libraryBrand: z.string().trim().max(120).nullable(),
+  })) })),
   ...modelDraftTail,
 });
 export type EntryDraft = z.infer<typeof clientDraftSchema>;
@@ -52,12 +57,12 @@ export function prepareModelDraft(draft: ModelEntryDraft): EntryDraft {
         const message = `${item.name}: add the consumed quantity and unit before nutrition can be estimated.`;
         if (!clarificationNeeds.includes(message)) clarificationNeeds.push(message);
         return { ...item, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false,
-          productSuggestion: null, selectedProductId: null,
+          productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: item.name, libraryBrand: null,
           assumption: hasNutrition ? "Nutrition was omitted because the consumed amount or unit is unknown." : item.assumption };
       }
 
       const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");
-      return { ...item, isEstimate: hasNutrition ? true : item.isEstimate, productSuggestion: null, selectedProductId: null };
+      return { ...item, isEstimate: hasNutrition ? true : item.isEstimate, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: item.name, libraryBrand: null };
     }),
   }));
   return { ...draft, meals, clarificationNeeds };
@@ -74,7 +79,8 @@ export const draftSchema = clientDraftSchema.superRefine((draft, ctx) => {
     for (const [j, item] of meal.items.entries()) {
       if (!item.name.trim() || item.name.length > 120) issue(["meals", i, "items", j, "name"], "Enter a food name up to 120 characters");
       if (item.unit && item.unit.length > 30) issue(["meals", i, "items", j, "unit"], "Use a unit up to 30 characters");
-      if (item.selectedProductId && item.productSuggestion?.id !== item.selectedProductId) issue(["meals", i, "items", j, "selectedProductId"], "Confirm the suggested saved product before applying it");
+      if (item.selectedProductId && !item.productSuggestions.some((product) => product.id === item.selectedProductId)) issue(["meals", i, "items", j, "selectedProductId"], "Confirm a suggested saved product before applying it");
+      if (item.selectedProductId && item.saveToLibrary) issue(["meals", i, "items", j], "Choose an existing product or save a new product, not both");
       if ((!item.quantity?.trim() || !item.unit?.trim()) && [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "")) {
         issue(["meals", i, "items", j], "Nutrition requires a known consumed quantity and unit");
       }
@@ -101,7 +107,8 @@ export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: st
           if (item[field] === null || item[field]?.trim() === "") issues.push({ path: `meals.${i}.items.${j}.${field}`, message: "Enter a value before approval" });
         }
         if (item.unit && !["g", "kg", "ml", "l", "piece", "slice", "serving", "szt", "porcja"].includes(item.unit.toLowerCase())) issues.push({ path: `meals.${i}.items.${j}.unit`, message: "Choose a supported unit" });
-        return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate, foodProductId: item.selectedProductId, nutritionSource: item.selectedProductId ? item.productSuggestion?.nutritionSource ?? null : null };
+        const selectedProduct = item.productSuggestions.find((product) => product.id === item.selectedProductId);
+        return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate, foodProductId: item.selectedProductId, nutritionSource: selectedProduct?.nutritionSource ?? null };
       }) };
     const parsed = createMealSchema.safeParse(input);
     if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `meals.${i}.${issue.path.join(".")}`, message: issue.message })));

@@ -2,7 +2,7 @@
 
 ## Current phase
 
-The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–7 and 8A are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal UI, mock-first AI Quick Entry, read-only statistics dashboard, optional personal targets, and ephemeral AI coaching are set up. Sprint 8B adds a local food library and saved meals; its additive migration awaits user review before application. Authentication remains a later task.
+The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–8B are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal UI, mock-first AI Quick Entry, statistics, optional goals, ephemeral AI coaching, personal food library, and saved meals are set up. Sprint 8C extends the AI approval transaction with optional library products and meal templates. Authentication remains a later task.
 
 ## Project intent
 
@@ -23,7 +23,7 @@ Build a private, single-user nutrition and fitness journal with Next.js App Rout
 - AI Coach analysis is triggered only by an explicit user action. Fetch journal, goals, and weekly statistics on the server, minimize and serialize the exact facts sent to the provider, validate Structured Outputs with Zod, and do not persist analyses. Mock mode is explicit and deterministic; automated tests/build/startup never call OpenAI.
 - Food products and saved meal templates are scoped to the server-resolved local user. Product references use decimal values per a stated g/ml quantity. Template items and journal items are nutrient snapshots for the entire consumed amount; product edits never refresh them. Product deletion sets optional links to null while preserving those snapshots.
 - Convert product nutrition only across compatible mass units (g/kg) or volume units (ml/l), using Decimal and the MealItem two-decimal nutrient precision. Do not infer piece-to-mass conversions. In AI Quick Entry, search the local library only after model parsing; never send the library to OpenAI, never replace draft values silently, and persist a product link only after explicit user selection and approval.
-- Sprint 8B includes an additive draft migration. Do not apply it to development or test databases until the user has reviewed and approved the exact SQL. `pnpm test:db` applies pending migrations, so keep it gated until that approval.
+- Sprint 8B's additive food-library migration is committed and applied. Keep future schema changes additive and review them with the user before application. `pnpm test:db` applies pending migrations to the guarded isolated test database; never reset/truncate the development database.
 - Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
 - Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
 
