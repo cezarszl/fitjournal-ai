@@ -10,7 +10,9 @@ const PRICING: Record<string, { input: string; cachedInput: string; output: stri
 export interface OpenAIUsage {
   input_tokens: number;
   output_tokens: number;
+  total_tokens?: number;
   input_tokens_details?: { cached_tokens?: number };
+  output_tokens_details?: { reasoning_tokens?: number };
 }
 
 export function estimateOpenAIUsageCost(model: string, usage: OpenAIUsage): string | null {
@@ -25,13 +27,23 @@ export function estimateOpenAIUsageCost(model: string, usage: OpenAIUsage): stri
   return cost.toDecimalPlaces(8, Decimal.ROUND_HALF_UP).toFixed(8);
 }
 
-export function openAIUsageLogEvent(model: string, usage: OpenAIUsage | null, durationMs: number, event = "quick_entry.openai.complete") {
+export function openAIUsageLogEvent(
+  model: string,
+  usage: OpenAIUsage | null,
+  durationMs: number,
+  metadata: string | { event?: string; status?: string | null; incompleteReason?: string | null } = {},
+) {
+  const details = typeof metadata === "string" ? { event: metadata } : metadata;
   return {
-    event,
+    event: details.event ?? "quick_entry.openai.complete",
     model,
+    status: details.status ?? null,
+    incompleteReason: details.incompleteReason ?? null,
     inputTokens: usage?.input_tokens ?? null,
     cachedInputTokens: usage?.input_tokens_details?.cached_tokens ?? null,
     outputTokens: usage?.output_tokens ?? null,
+    reasoningTokens: usage?.output_tokens_details?.reasoning_tokens ?? null,
+    totalTokens: usage?.total_tokens ?? null,
     approximateUsd: usage ? estimateOpenAIUsageCost(model, usage) : null,
     durationMs: Math.max(0, Math.round(durationMs)),
   };

@@ -6,10 +6,11 @@ import type { MealView } from "@/features/journal/service";
 
 const { saveMealAction, deleteMealAction, refresh } = vi.hoisted(() => ({ saveMealAction: vi.fn(), deleteMealAction: vi.fn(), refresh: vi.fn() }));
 vi.mock("./actions", () => ({ saveMealAction, deleteMealAction }));
+vi.mock("@/features/foods/actions", () => ({ saveMealAsTemplateAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { MealList } from "./meal-list";
 
-const meal: MealView = { id: "m1", date: "2026-07-08", name: "Lunch", eatenAt: null, notes: null, items: [{ id: "i1", name: "Rice", quantity: "100", unit: "g", calories: "100", proteinG: "2", carbsG: "20", fatG: "1", isEstimate: false }], totals: { calories: "100", proteinG: "2", carbsG: "20", fatG: "1" } };
+const meal: MealView = { id: "m1", date: "2026-07-08", name: "Lunch", eatenAt: null, notes: null, items: [{ id: "i1", name: "Rice", quantity: "100", unit: "g", calories: "100", proteinG: "2", carbsG: "20", fatG: "1", isEstimate: false, foodProductId: null, nutritionSource: null }], totals: { calories: "100", proteinG: "2", carbsG: "20", fatG: "1" } };
 const props = { date: "2026-07-08", timeZone: "Europe/Berlin", meals: [meal] };
 
 describe("meal UI", () => {

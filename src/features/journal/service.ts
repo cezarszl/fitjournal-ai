@@ -39,6 +39,8 @@ export type MealView = {
     carbsG: string;
     fatG: string;
     isEstimate: boolean;
+    foodProductId: string | null;
+    nutritionSource: "USER_LABEL" | "ESTIMATE" | null;
   }[];
   totals: NutritionTotals;
 };
@@ -112,6 +114,8 @@ function mealView(meal: Meal & { items: MealItem[] }, date: string): MealView {
       carbsG: item.carbsG.toString(),
       fatG: item.fatG.toString(),
       isEstimate: item.isEstimate,
+      foodProductId: item.foodProductId,
+      nutritionSource: item.nutritionSource,
     })),
     totals: mealNutritionTotals(meal.items),
   };
@@ -170,11 +174,20 @@ async function getOrCreateDay(tx: Transaction, userId: string, date: string) {
   });
 }
 
-async function createMealInDay(tx: Transaction, dailyLogId: string, data: z.output<typeof createMealSchema>) {
+async function mealItemsWithTrustedSources(tx: Transaction, userId: string, data: z.output<typeof createMealSchema>["items"]) {
+  const ids = [...new Set(data.map((item) => item.foodProductId).filter((id): id is string => id !== null))];
+  const products = ids.length ? await tx.foodProduct.findMany({ where: { id: { in: ids }, userId }, select: { id: true, nutritionSource: true } }) : [];
+  if (products.length !== ids.length) throw new ExpectedError("VALIDATION", "A selected food product is unavailable", [{ path: "items.foodProductId", message: "Choose a product in your local food library." }]);
+  const byId = new Map(products.map((product) => [product.id, product.nutritionSource]));
+  return data.map((item) => ({ ...item, nutritionSource: item.foodProductId ? byId.get(item.foodProductId)! : item.nutritionSource ?? null }));
+}
+
+async function createMealInDay(tx: Transaction, userId: string, dailyLogId: string, data: z.output<typeof createMealSchema>) {
+  const items = await mealItemsWithTrustedSources(tx, userId, data.items);
   return tx.meal.create({
     data: {
       dailyLogId, name: data.name, eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
-      notes: data.notes ?? null, items: { create: data.items },
+      notes: data.notes ?? null, items: { create: items },
     },
     include: { items: true },
   });
@@ -261,7 +274,7 @@ export function createJournalService(
         requireMatchingDay(data.eatenAt, data.date, user.timeZone, "eatenAt");
         const meal = await transactionWithDayRetry(db, async (tx) => {
           const day = await getOrCreateDay(tx, user.id, data.date);
-          return createMealInDay(tx, day.id, data);
+          return createMealInDay(tx, user.id, day.id, data);
         });
         return mealView(meal, data.date);
       });
@@ -274,6 +287,7 @@ export function createJournalService(
           const owned = await tx.meal.findFirst({ where: { id: data.id, dailyLog: { userId: user.id } } });
           if (!owned) throw new ExpectedError("NOT_FOUND", "Meal not found");
           const day = await getOrCreateDay(tx, user.id, data.date);
+          const items = await mealItemsWithTrustedSources(tx, user.id, data.items);
           return tx.meal.update({
             where: { id: owned.id },
             data: {
@@ -281,7 +295,7 @@ export function createJournalService(
               name: data.name,
               eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
               notes: data.notes ?? null,
-              items: { deleteMany: {}, create: data.items },
+              items: { deleteMany: {}, create: items },
             },
             include: { items: true },
           });
@@ -323,7 +337,7 @@ export function createJournalService(
           const day = await getOrCreateDay(tx, user.id, data.date);
           const meals = [];
           const activities = [];
-          for (const meal of data.meals) meals.push(await createMealInDay(tx, day.id, meal));
+          for (const meal of data.meals) meals.push(await createMealInDay(tx, user.id, day.id, meal));
           for (const activity of data.activities) activities.push(await createActivityInDay(tx, day.id, activity));
           return { meals, activities };
         });

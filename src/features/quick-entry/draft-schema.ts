@@ -4,28 +4,44 @@ import { createMealSchema } from "@/features/meals/schema";
 import { createActivitySchema } from "@/features/activities/schema";
 import { wallTimeToInstant } from "@/lib/dates/calendar-date";
 
+const modelProductSuggestionSchema = z.strictObject({
+  id: z.string(), name: z.string(), brand: z.string().nullable(), referenceQuantity: z.string(), referenceUnit: z.enum(["G", "ML"]),
+  calories: z.string(), proteinG: z.string(), carbsG: z.string(), fatG: z.string(), nutritionSource: z.enum(["USER_LABEL", "ESTIMATE"]),
+});
+const modelItemFields = {
+  name: z.string(), quantity: z.string().nullable(), unit: z.string().nullable(),
+  calories: z.string().nullable(), proteinG: z.string().nullable(), carbsG: z.string().nullable(), fatG: z.string().nullable(),
+  isEstimate: z.boolean(), assumption: z.string().nullable(),
+};
+const modelMealFields = { name: z.string(), time: z.string().nullable(), notes: z.string().nullable() };
+const modelActivitySchema = z.strictObject({
+  type: z.enum(["RUN", "TENNIS", "GYM", "BODYWEIGHT"]), time: z.string().nullable(),
+  durationMinutes: z.number().nullable(), distanceKm: z.string().nullable(), caloriesBurned: z.string().nullable(),
+  notes: z.string().nullable(), energyIsEstimate: z.boolean(), assumption: z.string().nullable(),
+});
+const modelDraftTail = {
+  activities: z.array(modelActivitySchema),
+  assumptions: z.array(z.string()), warnings: z.array(z.string()), clarificationNeeds: z.array(z.string()),
+  mentionedDate: z.string().nullable(),
+};
+
 // All keys are required for OpenAI Structured Outputs. Unknown facts use null.
 export const modelDraftSchema = z.strictObject({
   meals: z.array(z.strictObject({
-    name: z.string(), time: z.string().nullable(), notes: z.string().nullable(),
-    items: z.array(z.strictObject({
-      name: z.string(), quantity: z.string().nullable(), unit: z.string().nullable(),
-      calories: z.string().nullable(), proteinG: z.string().nullable(), carbsG: z.string().nullable(), fatG: z.string().nullable(),
-      isEstimate: z.boolean(), assumption: z.string().nullable(),
-    })),
+    ...modelMealFields,
+    items: z.array(z.strictObject(modelItemFields)),
   })),
-  activities: z.array(z.strictObject({
-    type: z.enum(["RUN", "TENNIS", "GYM", "BODYWEIGHT"]), time: z.string().nullable(),
-    durationMinutes: z.number().nullable(), distanceKm: z.string().nullable(), caloriesBurned: z.string().nullable(),
-    notes: z.string().nullable(), energyIsEstimate: z.boolean(), assumption: z.string().nullable(),
-  })),
-  assumptions: z.array(z.string()), warnings: z.array(z.string()), clarificationNeeds: z.array(z.string()),
-  mentionedDate: z.string().nullable(),
+  ...modelDraftTail,
 });
-export type EntryDraft = z.infer<typeof modelDraftSchema>;
+export type ModelEntryDraft = z.infer<typeof modelDraftSchema>;
+const clientDraftSchema = z.strictObject({
+  meals: z.array(z.strictObject({ ...modelMealFields, items: z.array(z.strictObject({ ...modelItemFields, productSuggestion: modelProductSuggestionSchema.nullable(), selectedProductId: z.string().nullable() })) })),
+  ...modelDraftTail,
+});
+export type EntryDraft = z.infer<typeof clientDraftSchema>;
 
 /** Apply conservative nutrition rules to valid, untrusted provider output. */
-export function prepareModelDraft(draft: EntryDraft): EntryDraft {
+export function prepareModelDraft(draft: ModelEntryDraft): EntryDraft {
   const clarificationNeeds = [...draft.clarificationNeeds];
   const meals = draft.meals.map((meal) => ({
     ...meal,
@@ -36,17 +52,18 @@ export function prepareModelDraft(draft: EntryDraft): EntryDraft {
         const message = `${item.name}: add the consumed quantity and unit before nutrition can be estimated.`;
         if (!clarificationNeeds.includes(message)) clarificationNeeds.push(message);
         return { ...item, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false,
+          productSuggestion: null, selectedProductId: null,
           assumption: hasNutrition ? "Nutrition was omitted because the consumed amount or unit is unknown." : item.assumption };
       }
 
       const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");
-      return { ...item, isEstimate: hasNutrition ? true : item.isEstimate };
+      return { ...item, isEstimate: hasNutrition ? true : item.isEstimate, productSuggestion: null, selectedProductId: null };
     }),
   }));
   return { ...draft, meals, clarificationNeeds };
 }
 
-export const draftSchema = modelDraftSchema.superRefine((draft, ctx) => {
+export const draftSchema = clientDraftSchema.superRefine((draft, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
   if (draft.meals.length > 5) issue(["meals"], "Use at most five meals");
   if (draft.activities.length > 5) issue(["activities"], "Use at most five activities");
@@ -57,6 +74,7 @@ export const draftSchema = modelDraftSchema.superRefine((draft, ctx) => {
     for (const [j, item] of meal.items.entries()) {
       if (!item.name.trim() || item.name.length > 120) issue(["meals", i, "items", j, "name"], "Enter a food name up to 120 characters");
       if (item.unit && item.unit.length > 30) issue(["meals", i, "items", j, "unit"], "Use a unit up to 30 characters");
+      if (item.selectedProductId && item.productSuggestion?.id !== item.selectedProductId) issue(["meals", i, "items", j, "selectedProductId"], "Confirm the suggested saved product before applying it");
       if ((!item.quantity?.trim() || !item.unit?.trim()) && [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "")) {
         issue(["meals", i, "items", j], "Nutrition requires a known consumed quantity and unit");
       }
@@ -83,7 +101,7 @@ export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: st
           if (item[field] === null || item[field]?.trim() === "") issues.push({ path: `meals.${i}.items.${j}.${field}`, message: "Enter a value before approval" });
         }
         if (item.unit && !["g", "kg", "ml", "l", "piece", "slice", "serving", "szt", "porcja"].includes(item.unit.toLowerCase())) issues.push({ path: `meals.${i}.items.${j}.unit`, message: "Choose a supported unit" });
-        return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate };
+        return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate, foodProductId: item.selectedProductId, nutritionSource: item.selectedProductId ? item.productSuggestion?.nutritionSource ?? null : null };
       }) };
     const parsed = createMealSchema.safeParse(input);
     if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `meals.${i}.${issue.path.join(".")}`, message: issue.message })));

@@ -3,7 +3,7 @@ import { draftSchema, mapDraftToCommands, prepareModelDraft, type EntryDraft } f
 import { modelDraftSchema } from "./draft-schema";
 import { zodTextFormat } from "openai/helpers/zod";
 
-const item = { name: "Rice", quantity: "150", unit: "g", calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45", isEstimate: true, assumption: "Mock estimate" };
+const item = { name: "Rice", quantity: "150", unit: "g", calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45", isEstimate: true, assumption: "Mock estimate", productSuggestion: null, selectedProductId: null };
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: [{ type: "RUN", time: "18:00", durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
 
 describe("quick-entry draft boundary", () => {
@@ -45,6 +45,15 @@ describe("quick-entry draft boundary", () => {
     const mapped = mapDraftToCommands(invalid, "2026-07-08", "Europe/Berlin");
     expect(mapped.ok).toBe(false);
     if (!mapped.ok) expect(mapped.issues.map((issue) => issue.path)).toEqual(expect.arrayContaining(["meals.0.items.0.unit", "meals.0.items.0.quantity"]));
+  });
+  it("keeps local food matches as suggestions until the user explicitly selects one", () => {
+    const productSuggestion = { id: "food-1", name: "Rice", brand: "Label", referenceQuantity: "100", referenceUnit: "G" as const, calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", nutritionSource: "USER_LABEL" as const };
+    const suggested = { ...draft, meals: [{ ...draft.meals[0], items: [{ ...item, productSuggestion, selectedProductId: null }] }] };
+    const notSelected = mapDraftToCommands(suggested, "2026-07-08", "Europe/Berlin");
+    expect(notSelected.ok && notSelected.meals[0].items[0].foodProductId).toBeNull();
+    const selected = { ...suggested, meals: [{ ...suggested.meals[0], items: [{ ...suggested.meals[0].items[0], selectedProductId: productSuggestion.id, calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45" }] }] };
+    const approved = mapDraftToCommands(selected, "2026-07-08", "Europe/Berlin");
+    expect(approved.ok && approved.meals[0].items[0]).toMatchObject({ foodProductId: "food-1", nutritionSource: "USER_LABEL", calories: "195" });
   });
   it("rejects invalid times and excessive entry counts", () => {
     expect(mapDraftToCommands({ ...draft, meals: [{ ...draft.meals[0], time: "25:00" }] }, "2026-07-08", "Europe/Berlin").ok).toBe(false);

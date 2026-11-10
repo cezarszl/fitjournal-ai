@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { analyzeWithOpenAI } from "./real-provider";
+import OpenAI from "openai";
+import { analyzeWithOpenAI, classifyOpenAIException, readParsedResponse } from "./real-provider";
 import { ProviderError } from "./provider-error";
 
 const originalKey = process.env.OPENAI_API_KEY;
@@ -9,5 +10,30 @@ describe("real provider configuration", () => {
   it("fails before any network request when the API key is absent", async () => {
     delete process.env.OPENAI_API_KEY;
     await expect(analyzeWithOpenAI("Ate rice", "2026-07-08")).rejects.toEqual(new ProviderError("CONFIG", "Set OPENAI_API_KEY on the server before enabling OpenAI mode."));
+  });
+
+  it("returns a successfully parsed structured draft", () => {
+    const draft = { meals: [], activities: [], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
+    expect(readParsedResponse({ status: "completed", output_parsed: draft })).toBe(draft);
+  });
+
+  it("classifies token exhaustion as an incomplete response with specific guidance", () => {
+    expect(() => readParsedResponse({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output_parsed: null }))
+      .toThrow(new ProviderError("INCOMPLETE", "The AI ran out of response tokens before completing the draft. Try one meal or activity at a time."));
+  });
+
+  it("classifies a missing parsed payload separately from an incomplete response", () => {
+    expect(() => readParsedResponse({ status: "completed", output_parsed: null }))
+      .toThrow(expect.objectContaining({ code: "MALFORMED" }));
+  });
+
+  it("does not describe a provider failure as token exhaustion or timeout", () => {
+    expect(() => readParsedResponse({ status: "failed", output_parsed: null }))
+      .toThrow(expect.objectContaining({ code: "UNAVAILABLE" }));
+  });
+
+  it("keeps a transport timeout distinct from incomplete output", () => {
+    const timeout = classifyOpenAIException(new OpenAI.APIConnectionTimeoutError());
+    expect(timeout).toMatchObject({ code: "TIMEOUT", message: "The AI request timed out. Please try again." });
   });
 });

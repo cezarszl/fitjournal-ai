@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import type { EntryDraft } from "./draft-schema";
+import type { ModelEntryDraft } from "./draft-schema";
 
 const foodPer100g: Record<string, [string, string, string, string]> = {
   rice: ["130", "2.7", "28", "0.3"], ryz: ["130", "2.7", "28", "0.3"],
@@ -23,15 +23,15 @@ function mockFood(name: string, quantity: string | null, unit: string | null) {
   };
 }
 
-export function mockAnalyze(text: string, selectedDate: string): EntryDraft {
-  const draft: EntryDraft = { meals: [], activities: [], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
+export function mockAnalyze(text: string, selectedDate: string): ModelEntryDraft {
+  const draft: ModelEntryDraft = { meals: [], activities: [], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
   const mentionedDate = /\b\d{4}-\d{2}-\d{2}\b/.exec(text)?.[0] ?? null;
   draft.mentionedDate = mentionedDate;
   if (mentionedDate && mentionedDate !== selectedDate) draft.warnings.push(`Text mentions ${mentionedDate}; entries remain on selected date ${selectedDate}.`);
   const parts = text.split(/[;\n]+|(?<=[.!?])\s+|\s+(?:then|potem|następnie)\s+|\s+(?:and|i)\s+(?=(?:ran|run|played tennis|pobieg\w*|bieg\w*|tennis|tenis\w*|gym|siłown\w*|bodyweight|pompki|breakfast|lunch|dinner|snack|śniadanie|obiad|kolacja))/i).map((part) => part.trim()).filter(Boolean);
   for (const part of parts) {
     const simple = normalize(part);
-    let type: EntryDraft["activities"][number]["type"] | null = null;
+    let type: ModelEntryDraft["activities"][number]["type"] | null = null;
     if (/\b(run|running|ran|jog|bieg|biegl|pobiegl)\w*/.test(simple)) type = "RUN";
     else if (/\b(tennis|tenis)\w*/.test(simple)) type = "TENNIS";
     else if (/\b(gym|silown|lifting)\w*/.test(simple)) type = "GYM";

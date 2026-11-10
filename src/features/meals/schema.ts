@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { calendarDateSchema, instantSchema } from "@/lib/dates/calendar-date";
 import { idSchema, nameSchema, notesSchema, nutrientSchema, quantitySchema } from "@/lib/validation/fields";
+import { nutritionSourceSchema } from "@/features/foods/schema";
 
 export const mealItemSchema = z.strictObject({
   name: nameSchema,
+  foodProductId: idSchema.nullable().default(null),
+  nutritionSource: nutritionSourceSchema.nullable().default(null),
   quantity: quantitySchema,
   unit: z.string().trim().min(1).max(30),
   // These values cover the entire consumed quantity, not one unit or portion.

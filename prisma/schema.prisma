@@ -14,13 +14,79 @@ enum ActivityType {
   BODYWEIGHT
 }
 
+enum FoodReferenceUnit {
+  G
+  ML
+}
+
+enum NutritionSource {
+  USER_LABEL
+  ESTIMATE
+}
+
 model User {
-  id            String        @id @default(cuid())
-  timeZone      String        @default("Europe/Berlin")
-  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  id            String         @id @default(cuid())
+  timeZone      String         @default("Europe/Berlin")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   dailyLogs     DailyLog[]
   weightEntries WeightEntry[]
   goals         UserGoals?
+  foodProducts  FoodProduct[]
+  mealTemplates MealTemplate[]
+}
+
+model FoodProduct {
+  id                String             @id @default(cuid())
+  userId            String
+  name              String
+  brand             String?
+  referenceQuantity Decimal            @db.Decimal(10, 3)
+  referenceUnit     FoodReferenceUnit
+  calories          Decimal            @db.Decimal(10, 2)
+  proteinG          Decimal            @db.Decimal(10, 2)
+  carbsG            Decimal            @db.Decimal(10, 2)
+  fatG              Decimal            @db.Decimal(10, 2)
+  nutritionSource   NutritionSource
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateItems     MealTemplateItem[]
+  mealItems         MealItem[]
+
+  @@index([userId, name])
+}
+
+model MealTemplate {
+  id          String             @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       MealTemplateItem[]
+
+  @@index([userId, name])
+}
+
+model MealTemplateItem {
+  id              String           @id @default(cuid())
+  templateId      String
+  foodProductId   String?
+  ingredientName  String
+  quantity        Decimal          @db.Decimal(10, 3)
+  unit            String
+  calories        Decimal          @db.Decimal(10, 2)
+  proteinG        Decimal          @db.Decimal(10, 2)
+  carbsG          Decimal          @db.Decimal(10, 2)
+  fatG            Decimal          @db.Decimal(10, 2)
+  isEstimate      Boolean          @default(false)
+  nutritionSource NutritionSource?
+  template        MealTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  foodProduct     FoodProduct?     @relation(fields: [foodProductId], references: [id], onDelete: SetNull)
+
+  @@index([templateId])
+  @@index([foodProductId])
 }
 
 model UserGoals {
@@ -63,19 +129,23 @@ model Meal {
 }
 
 model MealItem {
-  id         String  @id @default(cuid())
-  mealId     String
-  name       String
-  quantity   Decimal @db.Decimal(10, 3)
-  unit       String
-  calories   Decimal @db.Decimal(10, 2)
-  proteinG   Decimal @db.Decimal(10, 2)
-  carbsG     Decimal @db.Decimal(10, 2)
-  fatG       Decimal @db.Decimal(10, 2)
-  isEstimate Boolean @default(false)
-  meal       Meal    @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  id              String           @id @default(cuid())
+  mealId          String
+  foodProductId   String?
+  nutritionSource NutritionSource?
+  name            String
+  quantity        Decimal          @db.Decimal(10, 3)
+  unit            String
+  calories        Decimal          @db.Decimal(10, 2)
+  proteinG        Decimal          @db.Decimal(10, 2)
+  carbsG          Decimal          @db.Decimal(10, 2)
+  fatG            Decimal          @db.Decimal(10, 2)
+  isEstimate      Boolean          @default(false)
+  meal            Meal             @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  foodProduct     FoodProduct?     @relation(fields: [foodProductId], references: [id], onDelete: SetNull)
 
   @@index([mealId])
+  @@index([foodProductId])
 }
 
 model Activity {

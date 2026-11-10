@@ -15,8 +15,8 @@ describe("OpenAI usage reporting", () => {
   });
 
   it("logs only usage metadata, duration, and estimate", () => {
-    const event = openAIUsageLogEvent("gpt-5.4-mini", { input_tokens: 10, output_tokens: 4 }, 152.6);
-    expect(event).toEqual({ event: "quick_entry.openai.complete", model: "gpt-5.4-mini", inputTokens: 10, cachedInputTokens: null, outputTokens: 4, approximateUsd: "0.00002550", durationMs: 153 });
+    const event = openAIUsageLogEvent("gpt-5.4-mini", { input_tokens: 10, output_tokens: 40, total_tokens: 50, output_tokens_details: { reasoning_tokens: 28 } }, 152.6, { event: "quick_entry.openai.incomplete", status: "incomplete", incompleteReason: "max_output_tokens" });
+    expect(event).toEqual({ event: "quick_entry.openai.incomplete", model: "gpt-5.4-mini", status: "incomplete", incompleteReason: "max_output_tokens", inputTokens: 10, cachedInputTokens: null, outputTokens: 40, reasoningTokens: 28, totalTokens: 50, approximateUsd: "0.00018750", durationMs: 153 });
     expect(JSON.stringify(event)).not.toMatch(/journal text|OPENAI_API_KEY|secret/i);
   });
 });

@@ -8,6 +8,8 @@ import { calendarDateSchema } from "@/lib/dates/calendar-date";
 import { configuredProvider } from "./provider";
 import { ProviderError } from "./provider-error";
 import { draftSchema, mapDraftToCommands, modelDraftSchema, prepareModelDraft, type EntryDraft } from "./draft-schema";
+import { foodLibrary } from "@/features/foods/server";
+import type { FoodProductView } from "@/features/foods/service";
 
 type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE"; message: string; issues?: { path: string; message: string }[] };
 type QuickResult<T> = { ok: true; value: T } | { ok: false; error: QuickError };
@@ -21,7 +23,18 @@ export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult
     const untrusted = await configuredProvider().analyze(parsed.data.text, parsed.data.date);
     const modelDraft = modelDraftSchema.safeParse(untrusted);
     if (!modelDraft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
-    const draft = draftSchema.safeParse(prepareModelDraft(modelDraft.data));
+    const prepared = prepareModelDraft(modelDraft.data);
+    const matches = await foodLibrary.findExactMatches(prepared.meals.flatMap((meal) => meal.items.map((item) => item.name)));
+    const grouped = new Map<string, FoodProductView[]>();
+    if (matches.ok) {
+      for (const product of matches.value) grouped.set(product.name.trim().toLocaleLowerCase(), [...(grouped.get(product.name.trim().toLocaleLowerCase()) ?? []), product]);
+    }
+    const enriched = { ...prepared, meals: prepared.meals.map((meal) => ({ ...meal, items: meal.items.map((item) => {
+      const candidates = matches.ok ? grouped.get(item.name.trim().toLocaleLowerCase()) ?? [] : [];
+      const candidate = candidates.length === 1 ? candidates[0] : null;
+      return { ...item, productSuggestion: candidate ? { id: candidate.id, name: candidate.name, brand: candidate.brand, referenceQuantity: candidate.referenceQuantity, referenceUnit: candidate.referenceUnit, calories: candidate.calories, proteinG: candidate.proteinG, carbsG: candidate.carbsG, fatG: candidate.fatG, nutritionSource: candidate.nutritionSource } : null, selectedProductId: null };
+    }) })) };
+    const draft = draftSchema.safeParse(enriched);
     if (!draft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
     const textDates = [...new Set(parsed.data.text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [])];
     const validMentionedDate = textDates.find((mentioned) => calendarDateSchema.safeParse(mentioned).success);

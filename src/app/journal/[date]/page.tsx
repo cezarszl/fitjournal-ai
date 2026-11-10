@@ -12,6 +12,8 @@ import { goals } from "@/features/goals/server";
 import { dailyGoalProgress } from "@/features/goals/progress";
 import { CoachPanel } from "@/features/coach/coach-panel";
 import { statistics } from "@/features/statistics/server";
+import { foodLibrary } from "@/features/foods/server";
+import { TemplateApplier } from "@/features/foods/template-applier";
 import {
   calendarDateSchema,
   formatCalendarDate,
@@ -26,11 +28,13 @@ export default async function JournalPage({
 }) {
   const { date } = await params;
   if (!calendarDateSchema.safeParse(date).success) notFound();
-  const [result, historyResult, timeZone, goalsResult] = await Promise.all([
+  const [result, historyResult, timeZone, goalsResult, productsResult, templatesResult] = await Promise.all([
     journal.getDailyJournal({ date }),
     journal.getWeightHistory(),
     localTimeZone(),
     goals.get(),
+    foodLibrary.listProducts(),
+    foodLibrary.listTemplates(),
   ]);
   if (!result.ok)
     return (
@@ -94,11 +98,13 @@ export default async function JournalPage({
       <QuickEntry key={`quick-${date}`} date={date} />
       {goalsResult.ok && goalsResult.value && <section aria-labelledby="goal-progress-heading" className="space-y-3"><div><h2 id="goal-progress-heading" className="text-lg font-semibold">Personal goal comparisons</h2><p className="text-sm text-muted-foreground">Tracking comparisons only; targets are not recommendations. No meal records means intake is unknown.</p></div><div className="grid gap-3 sm:grid-cols-2">{dailyGoalProgress(goalsResult.value, totals, meals.length > 0).map((item) => <Card key={item.label}><CardContent className="p-4"><p className="text-sm text-muted-foreground">{item.label}</p><p className="mt-1 font-medium tabular-nums">{item.actual === null ? "No food records" : `${item.actual} / ${item.target} ${item.unit}`}</p></CardContent></Card>)}{goalsResult.value.targetWeightKg && <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Target weight</p><p className="mt-1 font-medium tabular-nums">{weight ? `${weight.weightKg} / ${goalsResult.value.targetWeightKg} kg` : "No weight entry for this date"}</p></CardContent></Card>}{goalsResult.value.weeklyRunningDistanceKm && <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Running distance · 7 days ending {date}</p><p className="mt-1 font-medium tabular-nums">{weeklyRunStats?.ok ? weeklyRunStats.value.activities.runningCount === 0 ? "No running records" : `${weeklyRunStats.value.activities.runningDistanceKm} / ${goalsResult.value.weeklyRunningDistanceKm} km` : "Could not load running records"}</p></CardContent></Card>}</div></section>}
       <CoachPanel key={`coach-${date}`} date={date} />
+      {templatesResult.ok && <TemplateApplier date={date} templates={templatesResult.value} products={productsResult.ok ? productsResult.value : []} />}
       <MealList
         key={`meals-${date}`}
         date={date}
         timeZone={timeZone}
         meals={meals}
+        products={productsResult.ok ? productsResult.value : []}
       />
       <ActivityList
         key={`activities-${date}`}

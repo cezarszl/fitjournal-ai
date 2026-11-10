@@ -1,31 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EntryDraft } from "./draft-schema";
+import type { EntryDraft, ModelEntryDraft } from "./draft-schema";
 
-const { analyze, createEntriesAtomically, revalidatePath } = vi.hoisted(() => ({ analyze: vi.fn(), createEntriesAtomically: vi.fn(), revalidatePath: vi.fn() }));
+const { analyze, createEntriesAtomically, revalidatePath, findFoodMatches } = vi.hoisted(() => ({ analyze: vi.fn(), createEntriesAtomically: vi.fn(), revalidatePath: vi.fn(), findFoodMatches: vi.fn(async () => ({ ok: true, value: [] })) }));
 vi.mock("./provider", () => ({ configuredProvider: () => ({ analyze }) }));
 vi.mock("@/features/journal/server", () => ({ journal: { createEntriesAtomically } }));
 vi.mock("@/features/journal/local-time-zone", () => ({ localTimeZone: async () => "Europe/Berlin" }));
 vi.mock("next/cache", () => ({ revalidatePath }));
+vi.mock("@/features/foods/server", () => ({ foodLibrary: { findExactMatches: findFoodMatches } }));
 import { analyzeQuickEntryAction, approveQuickEntryAction } from "./actions";
 
-const item = { name: "Rice", quantity: "100", unit: "g", calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", isEstimate: true, assumption: null };
-const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: [{ type: "RUN", time: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
+const modelItem = { name: "Rice", quantity: "100", unit: "g", calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", isEstimate: true, assumption: null };
+const item = { ...modelItem, productSuggestion: null, selectedProductId: null };
+const modelDraft: ModelEntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [modelItem] }], activities: [{ type: "RUN", time: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
+const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: modelDraft.activities, assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
 
 describe("quick-entry actions", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); findFoodMatches.mockResolvedValue({ ok: true, value: [] }); });
   it("analyzes without persisting any entries", async () => {
-    analyze.mockResolvedValue(draft);
+    analyze.mockResolvedValue(modelDraft);
     expect((await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice and ran 5 km" })).ok).toBe(true);
     expect(createEntriesAtomically).not.toHaveBeenCalled();
   });
   it("keeps populated food nutrition estimates flagged in an editable draft", async () => {
-    analyze.mockResolvedValue({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, isEstimate: false }] }] });
+    analyze.mockResolvedValue({ ...modelDraft, activities: [], meals: [{ ...modelDraft.meals[0], items: [{ ...modelItem, isEstimate: false }] }] });
     const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate 100 g rice" });
     expect(result).toMatchObject({ ok: true, value: { meals: [{ items: [{ quantity: "100", calories: "130", isEstimate: true }] }] } });
     expect(createEntriesAtomically).not.toHaveBeenCalled();
   });
+  it("shows an exact local product suggestion without selecting or persisting it", async () => {
+    findFoodMatches.mockResolvedValue({ ok: true, value: [{ id: "food-1", name: "Rice", brand: "Local", referenceQuantity: "100", referenceUnit: "G", calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", nutritionSource: "USER_LABEL", userId: "local", createdAt: "2026-01-01", updatedAt: "2026-01-01" }] } as never);
+    analyze.mockResolvedValue({ ...modelDraft, activities: [], meals: [{ ...modelDraft.meals[0], items: [modelItem] }] });
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice" });
+    expect(result).toMatchObject({ ok: true, value: { meals: [{ items: [{ productSuggestion: { id: "food-1" }, selectedProductId: null }] }] } });
+    expect(createEntriesAtomically).not.toHaveBeenCalled();
+  });
   it("removes provider nutrition when the consumed amount is missing and asks for clarification", async () => {
-    analyze.mockResolvedValue({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, quantity: null, unit: null }] }] });
+    analyze.mockResolvedValue({ ...modelDraft, activities: [], meals: [{ ...modelDraft.meals[0], items: [{ ...modelItem, quantity: null, unit: null }] }] });
     const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate some rice" });
     expect(result).toMatchObject({
       ok: true,
@@ -41,7 +51,7 @@ describe("quick-entry actions", () => {
     expect(analyze).not.toHaveBeenCalled();
   });
   it("keeps the selected date and warns about explicit dates even if the provider omits them", async () => {
-    analyze.mockResolvedValue(draft);
+    analyze.mockResolvedValue(modelDraft);
     const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "On 2026-07-09 I ate rice" });
     expect(result).toMatchObject({ ok: true, value: { mentionedDate: "2026-07-09", warnings: [expect.stringContaining("2026-07-08")] } });
     expect(createEntriesAtomically).not.toHaveBeenCalled();

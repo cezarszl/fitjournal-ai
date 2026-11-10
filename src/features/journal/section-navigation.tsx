@@ -5,5 +5,6 @@ export function SectionNavigation({ journalDate }: { journalDate: string }) {
     <Link href={`/journal/${journalDate}`} className="rounded-md border px-3 py-2 hover:bg-muted">Daily journal</Link>
     <Link href="/statistics" className="rounded-md border px-3 py-2 hover:bg-muted">Statistics</Link>
     <Link href="/goals" className="rounded-md border px-3 py-2 hover:bg-muted">Goals</Link>
+    <Link href="/foods" className="rounded-md border px-3 py-2 hover:bg-muted">Food library</Link>
   </nav>;
 }

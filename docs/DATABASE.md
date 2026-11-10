@@ -7,6 +7,10 @@ User 1 ── * DailyLog 1 ── * Meal 1 ── * MealItem
                   └────── * Activity
 User 1 ── * WeightEntry
 User 1 ── 0..1 UserGoals
+User 1 ── * FoodProduct
+User 1 ── * MealTemplate 1 ── * MealTemplateItem
+FoodProduct 1 ── * MealTemplateItem (optional)
+FoodProduct 1 ── * MealItem (optional snapshot reference)
 ```
 
 One `DailyLog` exists per user and calendar date at most. It may be created when the first meal or activity is saved. `WeightEntry` is separate, so weight history does not depend on a daily log. The schema below is implemented in `prisma/schema.prisma`, with an initial migration in `prisma/migrations/`.
@@ -165,6 +169,18 @@ Prisma 7 keeps the connection URL in the conventional `prisma.config.ts`, while 
 5. `pnpm db:status` checks migration history; `pnpm db:studio` opens Prisma Studio. `pnpm db:down` stops the Compose service and network but keeps the named volume. No script removes data or volumes.
 
 The local user is a seed record, not authentication. Do not expose this database to a shared or public deployment without access control. `src/lib/db/prisma.ts` is a server-only, reusable client; it requires `DATABASE_URL` on the server and uses a singleton in development to avoid extra connections during hot reload.
+
+## Food library and reusable meal snapshots (Sprint 8B)
+
+The Sprint 8B schema is drafted in `prisma/schema.prisma`; migration `prisma/migrations/20261110101500_food_library_and_meal_templates/migration.sql` is **not yet applied and awaits user review**. It adds the enums `FoodReferenceUnit (G, ML)` and `NutritionSource (USER_LABEL, ESTIMATE)`, user-owned `FoodProduct` and `MealTemplate` rows, and `MealTemplateItem` snapshots. A food reference stores `referenceQuantity` and `referenceUnit` plus nutrient totals for exactly that reference amount. Both grams and millilitres are supported. Every nutrition amount and quantity uses Prisma Decimal.
+
+The migration also adds nullable `foodProductId` and `nutritionSource` columns to existing `MealItem` records. Existing rows remain unchanged and have null values. A linked MealItem keeps its own quantity, unit, nutrient totals, estimate flag, and source snapshot. Deleting or editing a product never recalculates historical meals. Product links from MealItem and MealTemplateItem use `ON DELETE SET NULL`; their copied snapshots remain. Deleting a template cascades to its own template items, while deleting the owning user cascades to that user's products and templates. No existing table is dropped, truncated, or backfilled.
+
+`FoodProduct` is owner-scoped and indexed by `(userId, name)`. `MealTemplate` is owner-scoped; its items snapshot ingredient name, consumed quantity/unit, full-quantity nutrient values, estimate status, and source, with an optional link to the originating product. The server checks that linked products belong to the same resolved local user. Browser commands contain no trusted `userId`.
+
+Product nutrition scales from its stated reference to a consumed amount with `decimal.js`, then rounds each nutrient to two decimal places using `ROUND_HALF_UP` to match `MealItem`'s `DECIMAL(10,2)`. Only g↔kg and ml↔l are compatible conversions. Pieces and servings cannot be converted to mass or volume without an explicit conversion factor, which this sprint does not model. Saved MealItem nutrients are already totals for the entire consumed quantity and are never scaled again when a meal or template is replayed.
+
+The food and template migration must be reviewed before running `prisma migrate deploy` on any database. `pnpm test:db` automatically applies pending migrations to `fitjournal_test`, so do not run it until the migration has been approved. Generated-client creation and schema validation do not apply the migration.
 
 ## Business layer and test database (Sprint 3)
 
