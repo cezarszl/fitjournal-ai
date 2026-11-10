@@ -14,5 +14,5 @@ export default async function FoodsPage() {
   const error = !products.ok ? products.error.message : !templates.ok ? templates.error.message : null;
   const productRows = products.ok ? products.value : [];
   const templateRows = templates.ok ? templates.value : [];
-  return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6"><PageHeader title={t("Food library & saved meals")} description={t("Your private product references and reusable meal snapshots.")} />{error ? <Card className="rounded-2xl border-border/80 shadow-sm"><CardContent role="alert" className="p-5">{error}</CardContent></Card> : <FoodLibrary products={productRows} templates={templateRows} />}</main>;
+  return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6"><PageHeader title={t("Food library & saved meals")} description={t("Your private product references and reusable meal snapshots.")} />{error ? <Card className="rounded-2xl border-border/80 shadow-sm"><CardContent role="alert" className="p-5 text-sm text-destructive">{t(error as never)}</CardContent></Card> : <FoodLibrary products={productRows} templates={templateRows} />}</main>;
 }
