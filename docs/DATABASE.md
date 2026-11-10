@@ -182,6 +182,14 @@ Product nutrition scales from its stated reference to a consumed amount with `de
 
 The food and template migration has been reviewed, committed, and applied. `pnpm test:db` automatically applies any future pending migrations to the isolated `fitjournal_test` database; it does not reset or truncate it. Generated-client creation and schema validation do not apply migrations.
 
+## Strava connection proposal (Sprint 9A — awaiting review)
+
+The proposed `StravaConnection` model is one-to-one with `User` and stores the remote athlete ID, granted OAuth scopes, access-token expiry, and authenticated-encryption envelopes for the access and refresh tokens. Token columns are `TEXT`; plaintext tokens never enter client props. AES-256-GCM uses a random nonce per value and a 32-byte base64 key held only as `STRAVA_ENCRYPTION_KEY` in the ignored local `.env`. The proposed SQL creates one new table, one unique index on `userId`, one lookup index on `athleteId`, and a cascading foreign key to `User`. It does not alter or backfill existing tables or journal records.
+
+The proposed migration is `prisma/migrations/20261110133000_add_strava_connection/migration.sql`. It has **not been applied** and must be reviewed before running migration commands. `pnpm db:migrate` and `pnpm test:db` are intentionally gated until that review because the latter applies pending migrations to `fitjournal_test`. `pnpm db:generate` only regenerates the client and does not connect to or modify either database.
+
+Back up the encryption key separately from the database. If the key is lost, stored tokens cannot be recovered; disconnect/reconnect is required. For rotation, retain the old key securely, decrypt and re-encrypt each envelope with a new key in a reviewed one-off operation, verify the connection, then remove the old key. Never commit either key or include it in logs.
+
 ## Business layer and test database (Sprint 3)
 
 - `src/features/journal/server.ts` exports the server-only `journal` service. It resolves the fixed local user on the server. Callers submit command data without `userId`; strict Zod schemas reject extra fields. The testable service implementation accepts a trusted resolver dependency so tests can prove ownership enforcement.

@@ -25,14 +25,30 @@ enum NutritionSource {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  timeZone      String         @default("Europe/Berlin")
-  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
-  dailyLogs     DailyLog[]
-  weightEntries WeightEntry[]
-  goals         UserGoals?
-  foodProducts  FoodProduct[]
-  mealTemplates MealTemplate[]
+  id               String            @id @default(cuid())
+  timeZone         String            @default("Europe/Berlin")
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  dailyLogs        DailyLog[]
+  weightEntries    WeightEntry[]
+  goals            UserGoals?
+  foodProducts     FoodProduct[]
+  mealTemplates    MealTemplate[]
+  stravaConnection StravaConnection?
+}
+
+model StravaConnection {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  athleteId             String
+  grantedScopes         String[]
+  accessTokenEncrypted  String   @db.Text
+  refreshTokenEncrypted String   @db.Text
+  accessTokenExpiresAt  DateTime @db.Timestamptz(3)
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([athleteId])
 }
 
 model FoodProduct {
