@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { analyzeCoachAction } from "./actions";
 import type { CoachFeedback } from "./schema";
 import { useCopy } from "@/i18n/copy";
+import { SectionHeader } from "@/components/dashboard/page-header";
+import { Sparkles } from "lucide-react";
 
 type Result = { kind: "daily" | "weekly"; mode: "mock" | "openai"; feedback: CoachFeedback };
 
@@ -34,12 +36,12 @@ export function CoachPanel({ date }: { date: string }) {
   ] : [];
 
   return <section className="space-y-3" aria-labelledby="coach-heading">
-    <div><h2 id="coach-heading" className="text-lg font-semibold">{t("AI Coach")}</h2><p className="text-sm text-muted-foreground">{t("Analysis runs only when requested. Results are not saved.")}</p></div>
-    <Card><CardContent className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <SectionHeader id="coach-heading" title={t("AI Coach")} description={t("Analysis runs only when requested. Results are not saved.")} />
+    <Card className="overflow-hidden rounded-2xl border-primary/20 shadow-sm"><CardContent className="space-y-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm">{t("Response language")}: {locale === "pl" ? t("Polish") : t("English")}</p>
-        <Button type="button" disabled={pending} onClick={() => run("daily")}>{pending ? t("Analyzing…") : t("Analyze day")}</Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => run("weekly")}>{pending ? t("Analyzing…") : t("Analyze 7-day week ending {date}", { date })}</Button>
+        <Button className="min-h-11" type="button" disabled={pending} onClick={() => run("daily")}>{pending ? t("Analyzing…") : <><Sparkles aria-hidden="true" className="mr-2 size-4" />{t("Analyze day")}</>}</Button>
+        <Button className="min-h-11" type="button" variant="outline" disabled={pending} onClick={() => run("weekly")}>{pending ? t("Analyzing…") : t("Analyze 7-day week ending {date}", { date })}</Button>
       </div>
       <p className="text-xs text-muted-foreground">{t("Provider mode is configured by AI_PROVIDER; OpenAI requests may incur API charges.")}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

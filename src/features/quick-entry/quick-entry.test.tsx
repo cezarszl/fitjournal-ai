@@ -64,6 +64,22 @@ describe("quick-entry review UI", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Analysis unavailable");
     expect(screen.queryByText("Review draft")).toBeNull();
   });
+  it("keeps the current editable draft visible if a replacement analysis fails", async () => {
+    const user = userEvent.setup();
+    analyzeQuickEntryAction.mockResolvedValueOnce({ ok: true, value: draft }).mockResolvedValueOnce({ ok: false, error: { code: "PROVIDER", message: "Temporary analysis error" } });
+    renderEn(<QuickEntry date="2026-07-08" />);
+    const input = screen.getByLabelText("What did you eat or do?");
+    await user.type(input, "Ate rice and ran 5 km");
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(await screen.findByText("Review draft")).toBeTruthy();
+    await user.clear(input);
+    await user.type(input, "Tennis for an hour");
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Temporary analysis error");
+    expect(screen.getByText("Review draft")).toBeTruthy();
+    expect((screen.getByLabelText("Food name") as HTMLInputElement).value).toBe("Rice");
+    expect(approveQuickEntryAction).not.toHaveBeenCalled();
+  });
   it("previews an AI estimate as a library product and includes an opted-in template only on approval", async () => {
     const user = userEvent.setup();
     const estimated: EntryDraft = { ...draft, activities: [], meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: "250", unit: "g", calories: "250", proteinG: "20", carbsG: "30", fatG: "10", isEstimate: true, assumption: null, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }] };
