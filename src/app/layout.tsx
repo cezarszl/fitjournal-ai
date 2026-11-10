@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { cookies } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
-import { LocaleSwitcher } from "@/i18n/locale-switcher";
 import { LocaleProvider } from "@/i18n/locale-provider";
 import { copyFor } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
+import { themeCookieName, parseTheme } from "@/i18n/theme";
+import { AppShell } from "@/components/layout/app-shell";
+import { localTimeZone } from "@/features/journal/local-time-zone";
+import { todayInTimeZone } from "@/lib/dates/calendar-date";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,16 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const locale = parseLocale(await getLocale());
-  const messages = await getMessages();
+  const [localeValue, messages, cookieStore, timeZone] = await Promise.all([getLocale(), getMessages(), cookies(), localTimeZone()]);
+  const locale = parseLocale(localeValue);
+  const theme = parseTheme(cookieStore.get(themeCookieName)?.value);
+  const journalHref = `/journal/${todayInTimeZone(timeZone)}`;
   return (
-    <html lang={locale}>
+    <html lang={locale} className={theme === "dark" ? "dark" : undefined}>
       <body><NextIntlClientProvider locale={locale} messages={messages}><LocaleProvider locale={locale}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 pt-3 sm:px-6">
-          <Link href="/" aria-label="FitJournal AI" className="text-sm font-semibold tracking-wide">FITJOURNAL AI</Link>
-          <LocaleSwitcher />
-        </div>
-        {children}
+        <AppShell journalHref={journalHref} theme={theme} skipLabel={copyFor(locale, "Skip to content")}>{children}</AppShell>
       </LocaleProvider></NextIntlClientProvider></body>
     </html>
   );

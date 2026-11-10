@@ -8,7 +8,6 @@ import { MealList } from "@/features/meals/meal-list";
 import { ActivityList } from "@/features/activities/activity-list";
 import { WeightSection } from "@/features/weight/weight-section";
 import { QuickEntry } from "@/features/quick-entry/quick-entry";
-import { SectionNavigation } from "@/features/journal/section-navigation";
 import { goals } from "@/features/goals/server";
 import { dailyGoalProgress } from "@/features/goals/progress";
 import { CoachPanel } from "@/features/coach/coach-panel";
@@ -21,6 +20,7 @@ import {
 } from "@/lib/dates/calendar-date";
 import { copyFor } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
+import { PageHeader, SectionHeader } from "@/components/dashboard/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ export default async function JournalPage({
   if (!result.ok)
     return (
       <main className="mx-auto max-w-5xl p-6">
-        <h1 className="text-2xl font-semibold">FitJournal AI</h1>
+        <h1 className="text-2xl font-semibold">{t("Daily journal")}</h1>
         <p
           role="alert"
           className="mt-6 rounded-md border border-destructive p-4"
@@ -66,25 +66,12 @@ export default async function JournalPage({
   ];
   return (
     <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6">
-      <header className="space-y-5">
-        <div>
-          <p className="text-sm font-medium tracking-wide text-primary">
-            FITJOURNAL AI
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-            {t("Daily journal")}
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            {formatCalendarDate(date, locale === "pl" ? "pl-PL" : "en-GB")} · {timeZone}
-          </p>
-        </div>
-        <SectionNavigation journalDate={date} />
+      <div className="space-y-5">
+        <PageHeader title={t("Daily journal")} description={`${formatCalendarDate(date, locale === "pl" ? "pl-PL" : "en-GB")} · ${timeZone}`} />
         <DateNavigation date={date} />
-      </header>
+      </div>
       <section aria-labelledby="totals-heading" className="space-y-3">
-        <h2 id="totals-heading" className="text-lg font-semibold">
-          {t("Daily nutrition")}
-        </h2>
+        <SectionHeader id="totals-heading" title={t("Daily nutrition")} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {nutrients.map(({ label, value, unit }) => (
             <Card key={label}>

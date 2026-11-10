@@ -75,11 +75,11 @@ export function StatisticsCharts({ data }: { data: StatisticsDashboardData }) {
         <XAxis dataKey="date" tickFormatter={(value) => dateLabel(value, locale)} tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={24} />
         <YAxis width={52} tick={{ fontSize: 11 }} tickFormatter={(value: number) => numberFormat.format(value)} />
         <Tooltip content={<NutritionTooltip locale={locale} />} />
-        <Line type="monotone" dataKey="proteinG" name={t("Protein (g)")} stroke="var(--color-primary)" strokeWidth={2} dot={false} connectNulls={false} />
-        <Line type="monotone" dataKey="carbsG" name={t("Carbohydrates (g)")} stroke="#d97706" strokeWidth={2} dot={false} connectNulls={false} />
-        <Line type="monotone" dataKey="fatG" name={t("Fat (g)")} stroke="#dc5b5b" strokeWidth={2} dot={false} connectNulls={false} />
+        <Line type="monotone" dataKey="proteinG" name={t("Protein (g)")} stroke="var(--color-chart-protein)" strokeWidth={2} dot={false} connectNulls={false} />
+        <Line type="monotone" dataKey="carbsG" name={t("Carbohydrates (g)")} stroke="var(--color-chart-carbs)" strokeWidth={2} dot={false} connectNulls={false} />
+        <Line type="monotone" dataKey="fatG" name={t("Fat (g)")} stroke="var(--color-chart-fat)" strokeWidth={2} dot={false} connectNulls={false} />
       </LineChart></ResponsiveContainer>
-    </div><div className="mt-2 flex flex-wrap gap-4 text-xs"><span className="text-primary">● {t("Protein")}</span><span className="text-amber-600">● {t("Carbohydrates")}</span><span className="text-red-500">● {t("Fat")}</span></div></CardContent></Card>
+    </div><div className="mt-2 flex flex-wrap gap-4 text-xs"><span className="text-chart-protein">● {t("Protein")}</span><span className="text-chart-carbs">● {t("Carbohydrates")}</span><span className="text-chart-fat">● {t("Fat")}</span></div></CardContent></Card>
 
     <Card className="min-w-0 xl:col-span-2"><CardHeader><CardTitle>{t("Body weight")}</CardTitle><p className="text-sm text-muted-foreground">{t("Recorded measurements only. The vertical axis is zoomed to make small changes visible; it does not start at zero.")}</p></CardHeader><CardContent>
       {weightData.length === 0 ? <div className="flex h-48 items-center justify-center rounded-md bg-muted/50 text-center text-sm text-muted-foreground">{t("No weight measurements in this period")}</div> : <div role="group" aria-label={t("Recorded body weight measurements by actual date")} className="h-64 w-full">

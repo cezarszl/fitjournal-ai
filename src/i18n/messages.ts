@@ -17,6 +17,11 @@ const en = {
   "Yoga": "Yoga", "Tennis": "Tennis", "Pickleball": "Pickleball", "Soccer": "Soccer", "Rowing": "Rowing",
   "Language": "Language",
   "Switch language": "Switch language",
+  "Open navigation": "Open navigation",
+  "Close navigation": "Close navigation",
+  "Switch to dark theme": "Switch to dark theme",
+  "Switch to light theme": "Switch to light theme",
+  "Skip to content": "Skip to content",
   "Polish": "Polish",
   "English": "English",
   "Journal dates": "Journal dates",
@@ -416,6 +421,11 @@ const en = {
 } as const;
 
 const polishOverrides: Partial<Record<keyof typeof en, string>> = {
+  "Open navigation": "Otwórz nawigację",
+  "Close navigation": "Zamknij nawigację",
+  "Switch to dark theme": "Włącz ciemny motyw",
+  "Switch to light theme": "Włącz jasny motyw",
+  "Skip to content": "Przejdź do treści",
   "Running": "Bieganie", "Trail running": "Bieg terenowy", "Virtual running": "Bieg wirtualny", "Treadmill running": "Bieg na bieżni",
   "Cycling": "Kolarstwo", "Mountain biking": "Kolarstwo górskie", "Gravel cycling": "Kolarstwo gravelowe", "Virtual cycling": "Kolarstwo wirtualne",
   "Walking": "Marsz", "Hiking": "Wędrówka", "Swimming": "Pływanie", "Workout": "Trening", "Strength training": "Trening siłowy",

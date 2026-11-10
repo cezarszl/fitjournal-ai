@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { localTimeZone } from "@/features/journal/local-time-zone";
-import { SectionNavigation } from "@/features/journal/section-navigation";
 import { statistics } from "@/features/statistics/server";
 import { StatisticsCharts } from "@/features/statistics/statistics-charts";
 import { statisticsRangeSchema, statisticsRangeHref, type StatisticsRange } from "@/features/statistics/range";
-import { todayInTimeZone } from "@/lib/dates/calendar-date";
 import { getLocale } from "next-intl/server";
 import { copyFor, formatNumber } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
+import { MetricCard } from "@/components/dashboard/metric-card";
+import { PageHeader, SectionHeader } from "@/components/dashboard/page-header";
 
 export const dynamic = "force-dynamic";
 
@@ -21,21 +21,19 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
   const [result, timeZone, localeValue] = await Promise.all([statistics.getDashboard(range), localTimeZone(), getLocale()]);
   const locale = parseLocale(localeValue); const t = (key: Parameters<typeof copyFor>[1], values?: Parameters<typeof copyFor>[2]) => copyFor(locale, key, values);
   const number = (value: string | number, digits = 1) => formatNumber(value, locale, { maximumFractionDigits: digits });
-  const today = todayInTimeZone(timeZone);
 
   return <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-    <header className="space-y-5">
-      <div><p className="text-sm font-medium tracking-wide text-primary">FITJOURNAL AI</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{t("Statistics")}</h1><p className="mt-1 text-muted-foreground">{t("Real journal records · dates use {zone}", { zone: timeZone })}</p></div>
-      <SectionNavigation journalDate={today} />
+    <div className="space-y-5">
+      <PageHeader title={t("Statistics")} description={t("Real journal records · dates use {zone}", { zone: timeZone })} />
       <nav aria-label={t("Statistics date range")} className="flex flex-wrap gap-2">
         {(Object.keys(rangeLabels) as StatisticsRange[]).map((option) => <Link key={option} href={statisticsRangeHref(option)} aria-current={range === option ? "page" : undefined} className={`rounded-md border px-3 py-2 text-sm ${range === option ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{t(rangeLabels[option])}</Link>)}
       </nav>
-    </header>
+    </div>
 
     {!result.ok ? <Card><CardContent role="alert" className="p-5">{result.error.message}</CardContent></Card> : <>
       <p className="text-sm text-muted-foreground">{t(rangeLabels[range])}: {result.value.period.startDate} – {result.value.period.endDate}</p>
       <section aria-labelledby="overview-heading" className="space-y-3">
-        <div><h2 id="overview-heading" className="text-xl font-semibold">{t("Overview")}</h2><p className="text-sm text-muted-foreground">{t("Nutrition averages exclude days without meals.")}</p></div>
+        <SectionHeader id="overview-heading" title={t("Overview")} description={t("Nutrition averages exclude days without meals.")} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {([
             ["Average calories", result.value.averages ? `${number(result.value.averages.calories)} kcal` : t("No meal data"), t("Per meal-recorded day · {count} day(s)", { count: result.value.coverage.mealDays })],
@@ -53,7 +51,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
       <StatisticsCharts data={result.value} />
 
       <section aria-labelledby="activity-heading" className="space-y-3">
-        <div><h2 id="activity-heading" className="text-xl font-semibold">{t("Activity breakdown")}</h2><p className="text-sm text-muted-foreground">{t("Counts include all sessions. Known durations are totaled independently from running distance.")}</p></div>
+        <SectionHeader id="activity-heading" title={t("Activity breakdown")} description={t("Counts include all sessions. Known durations are totaled independently from running distance.")} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {(Object.entries(result.value.activities.byType) as [keyof typeof result.value.activities.byType, { count: number; durationMinutes: number }][]).map(([type, totals]) => <Kpi key={type} label={t(type)} value={t("{count} session(s)", { count: totals.count })} note={t("{count} known minute(s)", { count: number(totals.durationMinutes, 0) })} />)}
         </div>
@@ -67,5 +65,5 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
 }
 
 function Kpi({ label, value, note, detail }: { label: string; value: string; note: string; detail?: string }) {
-  return <Card><CardContent className="h-full p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p>{detail && <p className="mt-2 text-xs text-muted-foreground">{detail}</p>}</CardContent></Card>;
+  return <MetricCard label={label} value={value} note={note} detail={detail} />;
 }
