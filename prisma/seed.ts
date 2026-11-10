@@ -76,6 +76,7 @@ async function main() {
       where: { id: "sample-run" },
       create: {
         id: "sample-run",
+        userId,
         dailyLogId: dailyLog.id,
         type: "RUN",
         startedAt: new Date("2026-11-09T08:00:00.000Z"),

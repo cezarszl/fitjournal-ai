@@ -10,13 +10,12 @@ import type { ActivityView } from "@/features/journal/service";
 import { deleteActivityAction } from "./actions";
 import { ActivityForm } from "./activity-form";
 import { activityLabels } from "./labels";
-import { runningPace } from "./pace";
+import { formatDurationSeconds, runningPaceSeconds } from "./pace";
 
 export function ActivityList({ date, timeZone, activities }: { date: string; timeZone: string; activities: ActivityView[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<string | "new" | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   const [pending, startTransition] = useTransition();
   function remove(id: string) {
     setError(""); setNotice("");
@@ -24,7 +23,7 @@ export function ActivityList({ date, timeZone, activities }: { date: string; tim
       try {
         const result = await deleteActivityAction(id, date);
         if (!result.ok) { setError(result.error.message); return; }
-        setNotice("Activity deleted."); router.refresh();
+        setNotice("Activity removed from this journal day."); router.refresh();
       } catch { setError("Could not delete the activity. Try again."); }
     });
   }
@@ -34,6 +33,14 @@ export function ActivityList({ date, timeZone, activities }: { date: string; tim
     {error && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}{notice && <p role="status" className="text-sm">{notice}</p>}
     {editing === "new" && <ActivityForm date={date} timeZone={timeZone} onDone={done} />}
     {activities.length === 0 ? <Card><CardContent className="py-10 text-center"><p className="font-medium">No activities recorded yet</p><p className="mt-1 text-sm text-muted-foreground">Add a run, tennis session, gym workout, or bodyweight workout.</p></CardContent></Card> :
-      <div className="grid gap-4 lg:grid-cols-2">{activities.map((activity) => <div key={activity.id}>{editing === activity.id ? <ActivityForm date={date} timeZone={timeZone} activity={activity} onDone={done} /> : <Card><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>{activityLabels[activity.type]}</CardTitle>{activity.startedAt && <p className="mt-1 text-sm text-muted-foreground">Started {timeInTimeZone(activity.startedAt, timeZone)}</p>}</div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setNotice(""); setEditing(activity.id); }}>Edit</Button><AlertDialog><AlertDialogTrigger asChild><Button size="sm" variant="destructive" disabled={pending}>Delete</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {activityLabels[activity.type].toLowerCase()}?</AlertDialogTitle><AlertDialogDescription>This activity will be permanently removed.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={pending} onClick={() => remove(activity.id)}>Delete activity</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div></CardHeader><CardContent className="space-y-2 text-sm"><p>{[activity.durationMinutes && `${activity.durationMinutes} min`, activity.distanceKm && `${activity.distanceKm} km`, activity.type === "RUN" && runningPace(activity.durationMinutes, activity.distanceKm) && `${runningPace(activity.durationMinutes, activity.distanceKm)} min/km`].filter(Boolean).join(" · ") || "No duration or distance recorded"}</p><p>{activity.caloriesBurned === null ? "Energy not recorded" : `${activity.caloriesBurned} kcal burned${activity.energyIsEstimate ? " · estimate" : ""}`}</p>{activity.notes && <p className="text-muted-foreground">{activity.notes}</p>}</CardContent></Card>}</div>)}</div>}
+      <div className="grid gap-4 lg:grid-cols-2">{activities.map((activity) => {
+        const seconds = activity.durationSeconds ?? (activity.durationMinutes == null ? null : activity.durationMinutes * 60);
+        const exactDuration = formatDurationSeconds(seconds);
+        const pace = activity.type === "RUN" ? runningPaceSeconds(seconds, activity.distanceKm) : null;
+        return <div key={activity.id}>{editing === activity.id ? <ActivityForm date={date} timeZone={timeZone} activity={activity} onDone={done} /> :
+          <Card><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>{activityLabels[activity.type]}</CardTitle>{activity.startedAt && <p className="mt-1 text-sm text-muted-foreground">Started {timeInTimeZone(activity.startedAt, timeZone)}</p>}{activity.source === "STRAVA" && <p className="mt-1 text-sm font-medium text-orange-700 dark:text-orange-300">Strava · {activity.sourceName}</p>}</div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setNotice(""); setEditing(activity.id); }}>Edit</Button><AlertDialog><AlertDialogTrigger asChild><Button size="sm" variant="destructive" disabled={pending}>Delete</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {activityLabels[activity.type].toLowerCase()}?</AlertDialogTitle><AlertDialogDescription>{activity.source === "STRAVA" ? "This hides the imported activity from the journal but keeps a deduplication marker. Sync will not restore it silently." : "This manual activity will be permanently removed."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={pending} onClick={() => remove(activity.id)}>Delete activity</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div></CardHeader>
+            <CardContent className="space-y-2 text-sm"><p>{exactDuration ? `${activity.source === "STRAVA" ? "Moving time" : "Duration"} ${exactDuration}` : "Duration not recorded"}{activity.elapsedDurationSeconds != null ? ` · Elapsed ${formatDurationSeconds(activity.elapsedDurationSeconds)}` : ""}{activity.distanceKm ? ` · ${activity.distanceKm} km` : ""}{pace ? ` · ${pace} min/km` : ""}</p>{activity.elevationGainM && <p>Elevation gain: {activity.elevationGainM} m</p>}<p>{activity.caloriesBurned === null ? "Energy not recorded" : `${activity.caloriesBurned} kcal burned${activity.energyIsEstimate ? " · estimate" : ""}`}</p>{activity.notes && <p className="text-muted-foreground">{activity.notes}</p>}</CardContent>
+          </Card>}</div>;
+      })}</div>}
   </section>;
 }

@@ -182,13 +182,19 @@ Product nutrition scales from its stated reference to a consumed amount with `de
 
 The food and template migration has been reviewed, committed, and applied. `pnpm test:db` automatically applies any future pending migrations to the isolated `fitjournal_test` database; it does not reset or truncate it. Generated-client creation and schema validation do not apply migrations.
 
-## Strava connection proposal (Sprint 9A — awaiting review)
+## Strava connection (Sprint 9A — reviewed and applied)
 
 The proposed `StravaConnection` model is one-to-one with `User` and stores the remote athlete ID, granted OAuth scopes, access-token expiry, and authenticated-encryption envelopes for the access and refresh tokens. Token columns are `TEXT`; plaintext tokens never enter client props. AES-256-GCM uses a random nonce per value and a 32-byte base64 key held only as `STRAVA_ENCRYPTION_KEY` in the ignored local `.env`. The proposed SQL creates one new table, one unique index on `userId`, one lookup index on `athleteId`, and a cascading foreign key to `User`. It does not alter or backfill existing tables or journal records.
 
-The proposed migration is `prisma/migrations/20261110133000_add_strava_connection/migration.sql`. It has **not been applied** and must be reviewed before running migration commands. `pnpm db:migrate` and `pnpm test:db` are intentionally gated until that review because the latter applies pending migrations to `fitjournal_test`. `pnpm db:generate` only regenerates the client and does not connect to or modify either database.
+Migration `prisma/migrations/20261110133000_add_strava_connection/migration.sql` was reviewed and applied during Sprint 9A. The remaining migration gate in this document applies to the Sprint 9B Activity extension below.
 
 Back up the encryption key separately from the database. If the key is lost, stored tokens cannot be recovered; disconnect/reconnect is required. For rotation, retain the old key securely, decrypt and re-encrypt each envelope with a new key in a reviewed one-off operation, verify the connection, then remove the old key. Never commit either key or include it in logs.
+
+## Strava activity import proposal (Sprint 9B — awaiting review)
+
+Sprint 9B extends the existing `Activity` table. The proposed additive migration adds `ActivitySource (MANUAL, STRAVA)`, an owner `userId` backfilled from each activity's existing `DailyLog`, nullable external Strava ID and source metadata, exact moving/elapsed seconds, optional elevation, and `deletedAt`. Existing activities receive `source=MANUAL`; no activity is removed or rewritten beyond the ownership backfill. A unique `(userId, externalActivityId)` index provides race-safe deduplication; PostgreSQL permits multiple null external IDs for manual records. A user foreign key and owner/start index support scoped reads. `durationSeconds` is canonical when present; statistics use it once and fall back to `durationMinutes * 60` for legacy/manual rows.
+
+Imported deletion is a soft delete: the row and unique Strava ID remain as a tombstone, while journal/statistics/coach reads exclude it. Sync reports it as previously deleted and never silently recreates it. A deliberate **Restore deleted import** re-fetches and validates the Strava activity, then clears the tombstone on the same row. Manual Activity deletion remains a hard delete. The proposed migration `prisma/migrations/20261110153000_strava_activity_import/migration.sql` is **not applied**. Review it before `pnpm db:migrate` or `pnpm test:db`.
 
 ## Business layer and test database (Sprint 3)
 

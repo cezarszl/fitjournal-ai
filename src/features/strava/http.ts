@@ -1,4 +1,4 @@
-import { stravaActivitiesSchema, type StravaActivity } from "./schema";
+import { stravaActivitiesSchema, stravaActivityDetailSchema, type StravaActivity, type StravaActivityDetail } from "./schema";
 
 export type TokenResponse = { access_token: string; refresh_token: string; expires_at: number; scope: string; athlete?: { id: number } };
 export type StravaFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -45,9 +45,10 @@ export class StravaApiError extends Error {
   constructor(message: string, readonly status: number, readonly rateLimit: RateLimitInfo) { super(message); this.name = "StravaApiError"; }
 }
 
-export async function fetchAthleteActivities(accessToken: string, page: number, fetcher: StravaFetch = fetch): Promise<{ activities: StravaActivity[]; rateLimit: RateLimitInfo }> {
+export async function fetchAthleteActivities(accessToken: string, page: number, fetcher: StravaFetch = fetch, afterEpochSeconds?: number): Promise<{ activities: StravaActivity[]; rateLimit: RateLimitInfo }> {
   const url = new URL("https://www.strava.com/api/v3/athlete/activities");
   url.searchParams.set("page", String(page)); url.searchParams.set("per_page", "20");
+  if (afterEpochSeconds !== undefined) url.searchParams.set("after", String(afterEpochSeconds));
   let response: Response;
   try { response = await fetcher(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) }); }
   catch { throw new StravaApiError("Could not reach Strava. Check your connection and try again.", 0, { cooldownUntil: null, isLimited: false }); }
@@ -67,6 +68,22 @@ export async function fetchAthleteActivities(accessToken: string, page: number, 
   const raw: unknown = await response.json(); const parsed = stravaActivitiesSchema.safeParse(raw);
   if (!parsed.success) throw new StravaApiError("Strava returned activity data in an unexpected format.", 502, { cooldownUntil: null, isLimited: false });
   return { activities: parsed.data, rateLimit };
+}
+
+export async function fetchAthleteActivity(accessToken: string, activityId: string, fetcher: StravaFetch = fetch): Promise<StravaActivityDetail> {
+  if (!/^\d{1,16}$/.test(activityId)) throw new StravaApiError("Invalid Strava activity ID.", 400, { cooldownUntil: null, isLimited: false });
+  let response: Response;
+  try { response = await fetcher(`https://www.strava.com/api/v3/activities/${activityId}?include_all_efforts=false`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) }); }
+  catch { throw new StravaApiError("Could not reach Strava to validate this activity.", 0, { cooldownUntil: null, isLimited: false }); }
+  if (!response.ok) {
+    const message = response.status === 401 ? "Strava authorization expired or was revoked. Reconnect the account." : response.status === 404 ? "This Strava activity is unavailable to the connected account." : response.status === 429 ? "Strava rate limit reached. Wait before importing more activities." : "Strava could not validate this activity.";
+    const rateLimit = cooldownFromHeaders(response.headers);
+    const fallback = new Date(); fallback.setUTCMinutes(Math.floor(fallback.getUTCMinutes() / 15) * 15 + 15, 0, 0);
+    throw new StravaApiError(message, response.status, { ...rateLimit, cooldownUntil: rateLimit.cooldownUntil ?? (response.status === 429 ? fallback.toISOString() : null), isLimited: rateLimit.isLimited || response.status === 429 });
+  }
+  const parsed = stravaActivityDetailSchema.safeParse(await response.json());
+  if (!parsed.success || String(parsed.data.id) !== activityId) throw new StravaApiError("Strava returned invalid activity details.", 502, { cooldownUntil: null, isLimited: false });
+  return parsed.data;
 }
 
 export async function revokeStravaToken(refreshToken: string, clientId: string, clientSecret: string, fetcher: StravaFetch = fetch): Promise<void> {

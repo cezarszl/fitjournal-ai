@@ -40,6 +40,15 @@ describe("statistics aggregation", () => {
     expect(result.activities.byType.TENNIS).toEqual({ count: 1, durationMinutes: 45 });
   });
 
+  it("uses exact moving seconds once when legacy rounded minutes also exist", () => {
+    const result = aggregateStatistics({ period, dailyRecords: [{ date: "2026-01-01", meals: [], activities: [
+      { type: "RUN", durationMinutes: 31, durationSeconds: 1801, distanceKm: "5", caloriesBurned: null, energyIsEstimate: false },
+    ] }], weightsInRange: [], latestWeights: [] });
+    expect(result.activities.knownDurationMinutes).toBe(30);
+    expect(result.activities.byType.RUN.durationMinutes).toBe(30);
+    expect(result.activities.averageRunningPace).toBe("6:00");
+  });
+
   it("compares latest and previous real weights and handles empty/single-measurement ranges", () => {
     const latestWeights: WeightRecord[] = [{ date: "2026-01-07", weightKg: "70.25" }, { date: "2026-01-06", weightKg: "70.50" }];
     const result = aggregateStatistics({ period, dailyRecords: [], weightsInRange: [latestWeights[0]], latestWeights });

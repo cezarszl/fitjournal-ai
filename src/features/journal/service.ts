@@ -53,10 +53,16 @@ export type ActivityView = {
   type: Activity["type"];
   startedAt: string | null;
   durationMinutes: number | null;
+  durationSeconds: number | null;
+  elapsedDurationSeconds: number | null;
   distanceKm: string | null;
+  elevationGainM: string | null;
   caloriesBurned: string | null;
   energyIsEstimate: boolean;
   notes: string | null;
+  source: "MANUAL" | "STRAVA";
+  externalActivityId: string | null;
+  sourceName: string | null;
 };
 
 export type WeightView = {
@@ -130,10 +136,16 @@ function activityView(activity: Activity, date: string): ActivityView {
     type: activity.type,
     startedAt: activity.startedAt?.toISOString() ?? null,
     durationMinutes: activity.durationMinutes,
+    durationSeconds: activity.durationSeconds,
+    elapsedDurationSeconds: activity.elapsedDurationSeconds,
     distanceKm: activity.distanceKm?.toString() ?? null,
+    elevationGainM: activity.elevationGainM?.toString() ?? null,
     caloriesBurned: activity.caloriesBurned?.toString() ?? null,
     energyIsEstimate: activity.energyIsEstimate,
     notes: activity.notes,
+    source: activity.source,
+    externalActivityId: activity.externalActivityId,
+    sourceName: activity.sourceName,
   };
 }
 
@@ -195,10 +207,10 @@ async function createMealInDay(tx: Transaction, userId: string, dailyLogId: stri
   });
 }
 
-async function createActivityInDay(tx: Transaction, dailyLogId: string, data: z.output<typeof createActivitySchema>) {
+async function createActivityInDay(tx: Transaction, userId: string, dailyLogId: string, data: z.output<typeof createActivitySchema>) {
   return tx.activity.create({
     data: {
-      dailyLogId, type: data.type, startedAt: data.startedAt ? new Date(data.startedAt) : null,
+      userId, dailyLogId, type: data.type, startedAt: data.startedAt ? new Date(data.startedAt) : null,
       durationMinutes: data.durationMinutes ?? null, distanceKm: data.distanceKm ?? null,
       caloriesBurned: data.caloriesBurned ?? null, energyIsEstimate: data.energyIsEstimate,
       notes: data.notes ?? null,
@@ -217,6 +229,24 @@ const approvedFoodSchema = z.strictObject({
   referenceQuantity: z.literal("100"), referenceUnit: z.enum(["G", "ML"]),
   calories: nutrientSchema, proteinG: nutrientSchema, carbsG: nutrientSchema, fatG: nutrientSchema,
 });
+const stravaImportSchema = z.strictObject({
+  externalActivityId: z.string().regex(/^\d{1,16}$/),
+  type: z.enum(["RUN", "TENNIS", "GYM", "BODYWEIGHT"]),
+  date: calendarDateSchema,
+  startedAt: z.iso.datetime({ offset: true }),
+  durationSeconds: z.number().int().positive().max(86_400).nullable(),
+  durationMinutes: z.number().int().positive().max(1440).nullable(),
+  elapsedDurationSeconds: z.number().int().positive().max(86_400).nullable(),
+  distanceKm: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
+  elevationGainM: z.string().regex(/^\d+(\.\d{1,2})?$/).nullable(),
+  sourceName: z.string().trim().min(1).max(300),
+  sourceActivityType: z.string().max(80).nullable(),
+  sourceSportType: z.string().max(80).nullable(),
+  sourceUpdatedAt: z.iso.datetime({ offset: true }).nullable(),
+  confirmPossibleDuplicate: z.boolean().default(false),
+});
+const stravaIdsSchema = z.array(z.string().regex(/^\d{1,16}$/)).max(20);
+const stravaIdSchema = z.strictObject({ externalActivityId: z.string().regex(/^\d{1,16}$/) });
 const approveEntriesSchema = z.strictObject({
   date: calendarDateSchema,
   meals: z.array(createMealSchema).max(5), activities: z.array(createActivitySchema).max(5),
@@ -267,7 +297,7 @@ export function createJournalService(
             where: { userId_date: { userId: user.id, date: day } },
             include: {
               meals: { include: { items: true }, orderBy: { createdAt: "asc" } },
-              activities: { orderBy: { createdAt: "asc" } },
+              activities: { where: { deletedAt: null }, orderBy: { createdAt: "asc" } },
             },
           }),
           db.weightEntry.findUnique({ where: { userId_date: { userId: user.id, date: day } } }),
@@ -331,7 +361,7 @@ export function createJournalService(
         requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
         const activity = await transactionWithDayRetry(db, async (tx) => {
           const day = await getOrCreateDay(tx, user.id, data.date);
-          return createActivityInDay(tx, day.id, data);
+          return createActivityInDay(tx, user.id, day.id, data);
         });
         return activityView(activity, data.date);
       });
@@ -352,7 +382,7 @@ export function createJournalService(
           const meals = [];
           const activities = [];
           for (const meal of data.meals) meals.push(await createMealInDay(tx, user.id, day.id, meal));
-          for (const activity of data.activities) activities.push(await createActivityInDay(tx, day.id, activity));
+          for (const activity of data.activities) activities.push(await createActivityInDay(tx, user.id, day.id, activity));
           return { meals, activities };
         });
         return {
@@ -415,7 +445,7 @@ export function createJournalService(
           const meals = [];
           const activities = [];
           for (const meal of mealsToSave) meals.push(await createMealInDay(tx, user.id, day.id, meal));
-          for (const activity of data.activities) activities.push(await createActivityInDay(tx, day.id, activity));
+          for (const activity of data.activities) activities.push(await createActivityInDay(tx, user.id, day.id, activity));
 
           if (data.saveTemplate) {
             const source = meals[data.saveTemplate.mealIndex];
@@ -444,7 +474,7 @@ export function createJournalService(
       return execute(updateActivitySchema, input, async (data, user) => {
         requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
         const activity = await transactionWithDayRetry(db, async (tx) => {
-          const owned = await tx.activity.findFirst({ where: { id: data.id, dailyLog: { userId: user.id } } });
+          const owned = await tx.activity.findFirst({ where: { id: data.id, userId: user.id, deletedAt: null } });
           if (!owned) throw new ExpectedError("NOT_FOUND", "Activity not found");
           const day = await getOrCreateDay(tx, user.id, data.date);
           return tx.activity.update({
@@ -454,6 +484,9 @@ export function createJournalService(
               type: data.type,
               startedAt: data.startedAt ? new Date(data.startedAt) : null,
               durationMinutes: data.durationMinutes ?? null,
+              durationSeconds: owned.source === "STRAVA" && data.durationMinutes === owned.durationMinutes
+                ? owned.durationSeconds
+                : data.durationMinutes == null ? null : data.durationMinutes * 60,
               distanceKm: data.distanceKm ?? null,
               caloriesBurned: data.caloriesBurned ?? null,
               energyIsEstimate: data.energyIsEstimate,
@@ -465,9 +498,83 @@ export function createJournalService(
       });
     },
 
+    getStravaImportStates(input: unknown): Promise<Result<Record<string, "IMPORTED" | "DELETED">>> {
+      return execute(stravaIdsSchema, input, async (ids, user) => {
+        const rows = ids.length ? await db.activity.findMany({ where: { userId: user.id, externalActivityId: { in: ids } }, select: { externalActivityId: true, deletedAt: true } }) : [];
+        return Object.fromEntries(rows.flatMap((row) => row.externalActivityId ? [[row.externalActivityId, row.deletedAt ? "DELETED" as const : "IMPORTED" as const]] : []));
+      });
+    },
+
+    findPossibleManualDuplicate(input: unknown): Promise<Result<{ id: string; startedAt: string | null; distanceKm: string | null; durationSeconds: number | null } | null>> {
+      return execute(stravaImportSchema, input, async (data, user) => {
+        const date = toDatabaseDate(data.date);
+        const candidates = await db.activity.findMany({ where: { userId: user.id, type: data.type, source: "MANUAL", deletedAt: null, dailyLog: { date } }, select: { id: true, startedAt: true, durationSeconds: true, durationMinutes: true, distanceKm: true } });
+        const importedAt = new Date(data.startedAt).getTime();
+        const importedDistance = data.distanceKm == null ? null : Number(data.distanceKm);
+        const importedDuration = data.durationSeconds;
+        const candidate = candidates.find((row) => {
+          const timeClose = row.startedAt != null && Math.abs(row.startedAt.getTime() - importedAt) <= 10 * 60_000;
+          const distance = row.distanceKm?.toNumber() ?? null;
+          const distanceClose = distance != null && importedDistance != null && Math.abs(distance - importedDistance) <= Math.max(0.1, importedDistance * 0.03);
+          const duration = row.durationSeconds ?? (row.durationMinutes == null ? null : row.durationMinutes * 60);
+          const durationClose = duration != null && importedDuration != null && Math.abs(duration - importedDuration) <= Math.max(180, importedDuration * 0.1);
+          return timeClose && (distanceClose || durationClose);
+        });
+        return candidate ? { id: candidate.id, startedAt: candidate.startedAt?.toISOString() ?? null, distanceKm: candidate.distanceKm?.toString() ?? null, durationSeconds: candidate.durationSeconds ?? (candidate.durationMinutes == null ? null : candidate.durationMinutes * 60) } : null;
+      });
+    },
+
+    importStravaActivity(input: unknown): Promise<Result<ActivityView>> {
+      return execute(stravaImportSchema, input, async (data, user) => {
+        requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
+        const activity = await transactionWithDayRetry(db, async (tx) => {
+          const existing = await tx.activity.findUnique({ where: { userId_externalActivityId: { userId: user.id, externalActivityId: data.externalActivityId } }, select: { deletedAt: true } });
+          if (existing) throw new ExpectedError("CONFLICT", existing.deletedAt ? "This Strava activity was previously deleted. Use Restore explicitly to add it back." : "This Strava activity is already imported.");
+          const date = toDatabaseDate(data.date);
+          const manual = await tx.activity.findMany({ where: { userId: user.id, type: data.type, source: "MANUAL", deletedAt: null, dailyLog: { date } }, select: { id: true, startedAt: true, durationSeconds: true, durationMinutes: true, distanceKm: true } });
+          const importedDistance = data.distanceKm == null ? null : Number(data.distanceKm);
+          const importedAt = new Date(data.startedAt).getTime();
+          const possible = manual.some((row) => {
+            const timeClose = row.startedAt != null && Math.abs(row.startedAt.getTime() - importedAt) <= 10 * 60_000;
+            const distance = row.distanceKm?.toNumber() ?? null;
+            const distanceClose = distance != null && importedDistance != null && Math.abs(distance - importedDistance) <= Math.max(0.1, importedDistance * 0.03);
+            const duration = row.durationSeconds ?? (row.durationMinutes == null ? null : row.durationMinutes * 60);
+            const durationClose = duration != null && data.durationSeconds != null && Math.abs(duration - data.durationSeconds) <= Math.max(180, data.durationSeconds * 0.1);
+            return timeClose && (distanceClose || durationClose);
+          });
+          if (possible && !data.confirmPossibleDuplicate) throw new ExpectedError("CONFLICT", "A similar manual activity may already exist. Confirm the possible duplicate before importing.");
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          return tx.activity.create({ data: {
+            userId: user.id, dailyLogId: day.id, type: data.type, source: "STRAVA", externalActivityId: data.externalActivityId,
+            sourceName: data.sourceName, sourceActivityType: data.sourceActivityType, sourceSportType: data.sourceSportType,
+            sourceStartedAt: new Date(data.startedAt), sourceUpdatedAt: data.sourceUpdatedAt ? new Date(data.sourceUpdatedAt) : null,
+            startedAt: new Date(data.startedAt), durationMinutes: data.durationMinutes, durationSeconds: data.durationSeconds,
+            elapsedDurationSeconds: data.elapsedDurationSeconds, distanceKm: data.distanceKm, elevationGainM: data.elevationGainM,
+            caloriesBurned: null, energyIsEstimate: false, notes: null,
+          } });
+        });
+        return activityView(activity, data.date);
+      });
+    },
+
+    restoreDeletedStravaActivity(input: unknown): Promise<Result<ActivityView>> {
+      return execute(stravaIdSchema, input, async ({ externalActivityId }, user) => {
+        const existing = await db.activity.findUnique({ where: { userId_externalActivityId: { userId: user.id, externalActivityId } } });
+        if (!existing || !existing.deletedAt) throw new ExpectedError("NOT_FOUND", "Deleted Strava activity not found");
+        const restored = await db.activity.update({ where: { id: existing.id }, data: { deletedAt: null } });
+        return activityView(restored, fromDatabaseDate((await db.dailyLog.findUniqueOrThrow({ where: { id: restored.dailyLogId }, select: { date: true } })).date));
+      });
+    },
+
     deleteActivity(input: unknown): Promise<Result<{ deleted: true }>> {
       return execute(deleteActivitySchema, input, async ({ id }, user) => {
-        const result = await db.activity.deleteMany({ where: { id, dailyLog: { userId: user.id } } });
+        const owned = await db.activity.findFirst({ where: { id, userId: user.id, deletedAt: null }, select: { id: true, source: true } });
+        if (!owned) throw new ExpectedError("NOT_FOUND", "Activity not found");
+        if (owned.source === "STRAVA") {
+          await db.activity.update({ where: { id: owned.id }, data: { deletedAt: new Date() } });
+          return { deleted: true };
+        }
+        const result = await db.activity.deleteMany({ where: { id: owned.id, userId: user.id } });
         if (result.count === 0) throw new ExpectedError("NOT_FOUND", "Activity not found");
         return { deleted: true };
       });

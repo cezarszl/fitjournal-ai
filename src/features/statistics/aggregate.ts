@@ -7,6 +7,7 @@ export type ActivityKind = "RUN" | "TENNIS" | "GYM" | "BODYWEIGHT";
 export type ActivityRecord = {
   type: ActivityKind;
   durationMinutes: number | null;
+  durationSeconds?: number | null;
   distanceKm: string | null;
   caloriesBurned: string | null;
   energyIsEstimate: boolean;
@@ -59,10 +60,17 @@ function averageNutrition(days: readonly NutritionTotals[]): NutritionTotals | n
   };
 }
 
-function paceFromTotals(durationMinutes: Decimal, distanceKm: Decimal): string | null {
-  if (!durationMinutes.greaterThan(0) || !distanceKm.greaterThan(0)) return null;
-  const totalSeconds = durationMinutes.times(60).div(distanceKm).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+function paceFromTotals(durationSeconds: Decimal, distanceKm: Decimal): string | null {
+  if (!durationSeconds.greaterThan(0) || !distanceKm.greaterThan(0)) return null;
+  const totalSeconds = durationSeconds.div(distanceKm).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
+function activitySeconds(activity: ActivityRecord): Decimal | null {
+  const exact = activity.durationSeconds;
+  if (exact != null) return Number.isSafeInteger(exact) && exact > 0 && exact <= 86_400 ? new Decimal(exact) : null;
+  const minutes = activity.durationMinutes;
+  return minutes != null && Number.isInteger(minutes) && minutes > 0 && minutes <= 1440 ? new Decimal(minutes).times(60) : null;
 }
 
 function positiveDecimal(value: string | null): Decimal | null {
@@ -95,27 +103,26 @@ export function aggregateStatistics(input: {
     dailyNutrition.push({ date, hasMeals, estimatedItemCount: record?.meals.reduce((n, meal) => n + meal.items.filter((item) => item.isEstimate).length, 0) ?? 0, totals });
     const activityTypes = emptyActivityGroups();
     let dailyRunDistance = new Decimal(0);
-    let durationMinutes = 0;
+    let durationSeconds = new Decimal(0);
     for (const activity of record?.activities ?? []) {
       activityTypes[activity.type].count++;
-      if (activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440) {
-        activityTypes[activity.type].durationMinutes += activity.durationMinutes;
-        durationMinutes += activity.durationMinutes;
-      }
+      const seconds = activitySeconds(activity);
+      if (seconds) { activityTypes[activity.type].durationMinutes += seconds.toNumber(); durationSeconds = durationSeconds.plus(seconds); }
       if (activity.type === "RUN") {
         const distance = positiveDecimal(activity.distanceKm);
         if (distance) dailyRunDistance = dailyRunDistance.plus(distance);
       }
     }
     const activities = record?.activities ?? [];
+    for (const group of Object.values(activityTypes)) group.durationMinutes = new Decimal(group.durationMinutes).div(60).toDecimalPlaces(1).toNumber();
     dailyActivity.push({ date, hasActivityRecords: activities.length > 0, sessionCount: activities.length,
-      knownDurationMinutes: durationMinutes, runningDistanceKm: dailyRunDistance.toDecimalPlaces(3).toString(), byType: activityTypes });
+      knownDurationMinutes: durationSeconds.div(60).toDecimalPlaces(1).toNumber(), runningDistanceKm: dailyRunDistance.toDecimalPlaces(3).toString(), byType: activityTypes });
   }
 
   const byType = emptyActivityGroups();
   let totalDuration = new Decimal(0);
   let runningDistance = new Decimal(0);
-  let pacedDuration = new Decimal(0);
+  let pacedDurationSeconds = new Decimal(0);
   let pacedDistance = new Decimal(0);
   let estimatedBurn = new Decimal(0);
   let sessionCount = 0;
@@ -127,20 +134,18 @@ export function aggregateStatistics(input: {
     for (const activity of record.activities) {
       sessionCount++;
       byType[activity.type].count++;
-      if (activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440) {
-        byType[activity.type].durationMinutes += activity.durationMinutes;
-        totalDuration = totalDuration.plus(activity.durationMinutes);
-      }
+      const seconds = activitySeconds(activity);
+      if (seconds) { byType[activity.type].durationMinutes += seconds.toNumber(); totalDuration = totalDuration.plus(seconds); }
       if (activity.type === "RUN") {
         runningCount++;
         const distance = positiveDecimal(activity.distanceKm);
-        const validDuration = activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440;
+        const validDuration = seconds !== null;
         if (distance) {
           runningDistance = runningDistance.plus(distance);
           runsWithDistance++;
         }
         if (distance && validDuration) {
-          pacedDuration = pacedDuration.plus(activity.durationMinutes!);
+          pacedDurationSeconds = pacedDurationSeconds.plus(seconds!);
           pacedDistance = pacedDistance.plus(distance);
           pacedRuns++;
         }
@@ -160,9 +165,10 @@ export function aggregateStatistics(input: {
   }
 
   const latest = input.latestWeights[0] ?? null;
+  for (const group of Object.values(byType)) group.durationMinutes = new Decimal(group.durationMinutes).div(60).toDecimalPlaces(1).toNumber();
   const previous = input.latestWeights[1] ?? null;
   const changeKg = latest && previous ? new Decimal(latest.weightKg).minus(previous.weightKg).toDecimalPlaces(2).toString() : null;
-  const pace = pacedRuns > 0 ? paceFromTotals(pacedDuration, pacedDistance) : null;
+  const pace = pacedRuns > 0 ? paceFromTotals(pacedDurationSeconds, pacedDistance) : null;
 
   return {
     period: input.period,
@@ -173,7 +179,7 @@ export function aggregateStatistics(input: {
     weight: { latest, previous, changeKg, measurements: [...input.weightsInRange] },
     activities: {
       sessionCount,
-      knownDurationMinutes: totalDuration.toNumber(),
+      knownDurationMinutes: totalDuration.div(60).toDecimalPlaces(1).toNumber(),
       byType,
       runningCount,
       runningDistanceKm: runningDistance.toDecimalPlaces(3).toString(),

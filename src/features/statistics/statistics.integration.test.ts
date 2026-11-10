@@ -26,7 +26,7 @@ describe("statistics read service on the isolated test database", () => {
         data: {
           userId: userA, date: day,
           meals: { create: { name: "User A meal", items: { create: { name: "Food A", quantity: "1", unit: "piece", calories: "100", proteinG: "5", carbsG: "10", fatG: "2" } } } },
-          activities: { create: { type: "RUN", durationMinutes: 30, distanceKm: "5" } },
+          activities: { create: { userId: userA, source: "STRAVA", externalActivityId: `stats-${randomUUID()}`, type: "RUN", durationMinutes: 30, durationSeconds: 1799, elapsedDurationSeconds: 1900, distanceKm: "5" } },
         },
       }),
       db.dailyLog.create({
@@ -50,6 +50,7 @@ describe("statistics read service on the isolated test database", () => {
       logs: await db.dailyLog.count({ where: { userId: { in: userIds } } }),
       meals: await db.meal.count({ where: { dailyLog: { userId: { in: userIds } } } }),
       weights: await db.weightEntry.count({ where: { userId: { in: userIds } } }),
+      activities: await db.activity.count({ where: { userId: { in: userIds } } }),
     };
     const [resultA, resultB] = await Promise.all([
       serviceA.getDashboard("7d", new Date("2026-04-10T12:00:00.000Z")),
@@ -61,6 +62,9 @@ describe("statistics read service on the isolated test database", () => {
       expect(resultA.value.coverage.mealDays).toBe(1);
       expect(resultA.value.averages?.calories).toBe("100");
       expect(resultA.value.activities.runningDistanceKm).toBe("5");
+      expect(resultA.value.activities.sessionCount).toBe(1);
+      expect(resultA.value.activities.knownDurationMinutes).toBe(30);
+      expect(resultA.value.activities.averageRunningPace).toBe("6:00");
       expect(resultA.value.weight.latest?.weightKg).toBe("70");
       expect(resultB.value.averages?.calories).toBe("999");
       expect(resultB.value.activities.sessionCount).toBe(0);
@@ -70,6 +74,7 @@ describe("statistics read service on the isolated test database", () => {
       logs: await db.dailyLog.count({ where: { userId: { in: userIds } } }),
       meals: await db.meal.count({ where: { dailyLog: { userId: { in: userIds } } } }),
       weights: await db.weightEntry.count({ where: { userId: { in: userIds } } }),
+      activities: await db.activity.count({ where: { userId: { in: userIds } } }),
     }).toEqual(before);
   });
 });

@@ -30,13 +30,13 @@ export function createStatisticsService(
       const [logs, weightsInRange, latestWeights] = await Promise.all([
         db.dailyLog.findMany({ where: { userId: user.id, date: dateWhere }, select: { date: true,
           meals: { select: { items: { select: { calories: true, proteinG: true, carbsG: true, fatG: true, isEstimate: true } } } },
-          activities: { select: { type: true, durationMinutes: true, distanceKm: true, caloriesBurned: true, energyIsEstimate: true } } }, orderBy: { date: "asc" } }),
+          activities: { where: { deletedAt: null }, select: { type: true, durationMinutes: true, durationSeconds: true, distanceKm: true, caloriesBurned: true, energyIsEstimate: true } } }, orderBy: { date: "asc" } }),
         db.weightEntry.findMany({ where: { userId: user.id, date: dateWhere }, orderBy: { date: "asc" }, select: { date: true, weightKg: true } }),
         db.weightEntry.findMany({ where: { userId: user.id }, orderBy: { date: "desc" }, take: 2, select: { date: true, weightKg: true } }),
       ]);
       const dailyRecords: DailyRecord[] = logs.map((log) => ({ date: fromDatabaseDate(log.date),
         meals: log.meals.map((meal) => ({ items: meal.items.map((item) => ({ calories: item.calories.toString(), proteinG: item.proteinG.toString(), carbsG: item.carbsG.toString(), fatG: item.fatG.toString(), isEstimate: item.isEstimate })) })),
-        activities: log.activities.map((activity) => ({ type: activity.type, durationMinutes: activity.durationMinutes, distanceKm: activity.distanceKm?.toString() ?? null, caloriesBurned: activity.caloriesBurned?.toString() ?? null, energyIsEstimate: activity.energyIsEstimate })) }));
+        activities: log.activities.map((activity) => ({ type: activity.type, durationMinutes: activity.durationMinutes, durationSeconds: activity.durationSeconds, distanceKm: activity.distanceKm?.toString() ?? null, caloriesBurned: activity.caloriesBurned?.toString() ?? null, energyIsEstimate: activity.energyIsEstimate })) }));
       return { ok: true, value: aggregateStatistics({ period, dailyRecords, weightsInRange: weightsInRange.map(asWeightRecord), latestWeights: latestWeights.map(asWeightRecord) }) };
     } catch { return { ok: false, error: { message: "Statistics could not be loaded. Please try again." } }; }
   }

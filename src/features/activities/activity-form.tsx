@@ -12,7 +12,7 @@ import { formErrorText } from "@/features/journal/form-error";
 import type { ActivityView } from "@/features/journal/service";
 import { saveActivityAction } from "./actions";
 import { adaptActivityForm, type ActivityFormInput } from "./form-adapter";
-import { runningPace } from "./pace";
+import { runningPace, runningPaceSeconds } from "./pace";
 import { activityLabels } from "./labels";
 
 export function ActivityForm({ date, timeZone, activity, onDone }: { date: string; timeZone: string; activity?: ActivityView; onDone: (saved?: boolean) => void }) {
@@ -26,7 +26,8 @@ export function ActivityForm({ date, timeZone, activity, onDone }: { date: strin
   const [caloriesBurned, setCaloriesBurned] = useState(activity?.caloriesBurned ?? "");
   const [notes, setNotes] = useState(activity?.notes ?? "");
   const [error, setError] = useState("");
-  const pace = type === "RUN" ? runningPace(Number(durationMinutes), distanceKm) : null;
+  const preservedSeconds = activity?.source === "STRAVA" && durationMinutes === activity.durationMinutes?.toString() ? activity.durationSeconds : null;
+  const pace = type === "RUN" ? (preservedSeconds !== null ? runningPaceSeconds(preservedSeconds, distanceKm) : runningPace(Number(durationMinutes), distanceKm)) : null;
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
@@ -46,10 +47,11 @@ export function ActivityForm({ date, timeZone, activity, onDone }: { date: strin
   }
   return <Card className="border-primary/30"><CardHeader><CardTitle>{activity ? "Edit activity" : "Add activity"}</CardTitle></CardHeader><CardContent>
     <form onSubmit={submit} className="space-y-4" noValidate>
+      {activity?.source === "STRAVA" && <p className="sm:col-span-2 text-sm text-muted-foreground">Moving time is an exact Strava value. The original Strava activity ID remains linked to prevent duplicate imports.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2"><Label htmlFor="activity-type">Activity</Label><select id="activity-type" className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={type} onChange={(event) => { setType(event.target.value); if (event.target.value !== "RUN") setDistanceKm(""); }} disabled={pending}>{Object.entries(activityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div className="space-y-2"><Label htmlFor="activity-time">Start time (optional)</Label><Input id="activity-time" type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} disabled={pending} /></div>
-        <div className="space-y-2"><Label htmlFor="activity-duration">Duration (minutes, optional)</Label><Input id="activity-duration" inputMode="numeric" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} placeholder="45" disabled={pending} /></div>
+        <div className="space-y-2"><Label htmlFor="activity-duration">Duration (minutes, optional)</Label><Input id="activity-duration" inputMode="numeric" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} placeholder="45" disabled={pending} /><p className="text-xs text-muted-foreground">{activity?.source === "STRAVA" ? "Leave unchanged to preserve the exact imported seconds; edit to replace with a manual minute value." : ""}</p></div>
         {type === "RUN" && <div className="space-y-2"><Label htmlFor="activity-distance">Distance (km, optional)</Label><Input id="activity-distance" inputMode="decimal" value={distanceKm} onChange={(event) => setDistanceKm(event.target.value)} placeholder="5.0" disabled={pending} /></div>}
         <div className="space-y-2"><Label htmlFor="activity-energy">Estimated calories burned (optional)</Label><Input id="activity-energy" inputMode="decimal" value={caloriesBurned} onChange={(event) => setCaloriesBurned(event.target.value)} placeholder="Leave blank if unknown" disabled={pending} /><p className="text-xs text-muted-foreground">Any value you enter is marked as an estimate.</p></div>
       </div>

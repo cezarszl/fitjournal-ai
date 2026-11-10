@@ -14,6 +14,11 @@ enum ActivityType {
   BODYWEIGHT
 }
 
+enum ActivitySource {
+  MANUAL
+  STRAVA
+}
+
 enum FoodReferenceUnit {
   G
   ML
@@ -34,6 +39,7 @@ model User {
   foodProducts     FoodProduct[]
   mealTemplates    MealTemplate[]
   stravaConnection StravaConnection?
+  activities       Activity[]
 }
 
 model StravaConnection {
@@ -165,20 +171,35 @@ model MealItem {
 }
 
 model Activity {
-  id               String       @id @default(cuid())
-  dailyLogId       String
-  type             ActivityType
-  startedAt        DateTime?    @db.Timestamptz(3)
-  durationMinutes  Int?
-  distanceKm       Decimal?     @db.Decimal(10, 3)
-  caloriesBurned   Decimal?     @db.Decimal(10, 2)
-  energyIsEstimate Boolean      @default(false)
-  notes            String?
-  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
-  dailyLog         DailyLog     @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+  id                     String         @id @default(cuid())
+  userId                 String
+  dailyLogId             String
+  type                   ActivityType
+  source                 ActivitySource @default(MANUAL)
+  externalActivityId     String?
+  sourceName             String?
+  sourceActivityType     String?
+  sourceSportType        String?
+  sourceStartedAt        DateTime?      @db.Timestamptz(3)
+  sourceUpdatedAt        DateTime?      @db.Timestamptz(3)
+  startedAt              DateTime?      @db.Timestamptz(3)
+  durationMinutes        Int?
+  durationSeconds        Int?
+  elapsedDurationSeconds Int?
+  distanceKm             Decimal?       @db.Decimal(10, 3)
+  elevationGainM         Decimal?       @db.Decimal(10, 2)
+  caloriesBurned         Decimal?       @db.Decimal(10, 2)
+  energyIsEstimate       Boolean        @default(false)
+  notes                  String?
+  deletedAt              DateTime?      @db.Timestamptz(3)
+  createdAt              DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @db.Timestamptz(3)
+  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dailyLog               DailyLog       @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, externalActivityId])
   @@index([dailyLogId])
+  @@index([userId, startedAt])
 }
 
 model WeightEntry {

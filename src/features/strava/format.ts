@@ -4,6 +4,8 @@ import type { StravaActivity } from "./schema";
 export type StravaActivityView = {
   id: string; name: string; type: string; startDate: string | null; berlinDate: string | null; berlinTime: string | null;
   distanceKm: string | null; movingTime: string | null; elapsedTime: string | null; pace: string | null; elevationM: string | null;
+  supportedType: "RUN" | "TENNIS" | "GYM" | null; importStatus: "NEW" | "IMPORTED" | "DELETED" | "UNSUPPORTED";
+  possibleDuplicate: boolean;
 };
 
 export function paceForSecondsAndMeters(seconds: number | null | undefined, meters: number | null | undefined): string | null {
@@ -39,5 +41,6 @@ export function toActivityView(activity: StravaActivity, timeZone = "Europe/Berl
     movingTime: formatDuration(activity.moving_time), elapsedTime: formatDuration(activity.elapsed_time),
     pace: isRun ? paceForSecondsAndMeters(activity.moving_time, activity.distance) : null,
     elevationM: activity.total_elevation_gain == null ? null : new Decimal(activity.total_elevation_gain).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0),
+    supportedType: null, importStatus: "NEW", possibleDuplicate: false,
   };
 }

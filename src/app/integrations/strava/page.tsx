@@ -24,7 +24,7 @@ export default async function StravaPage({ searchParams }: { searchParams: Promi
     <header className="space-y-4"><SectionNavigation journalDate={currentDate} /><div>
       <p className="text-sm font-medium text-orange-600 dark:text-orange-400">External activity source</p>
       <h1 className="mt-1 text-3xl font-bold tracking-tight">Strava activities</h1>
-      <p className="mt-2 max-w-2xl text-muted-foreground">Connect Strava to browse recent activities. This sprint is read-only: browsing never creates or changes journal activities.</p>
+      <p className="mt-2 max-w-2xl text-muted-foreground">Browse and explicitly import supported Strava activities into the existing journal. Importing preserves moving time, skips duplicates, and never estimates exercise calories.</p>
     </div></header>
     {pageMessage && <p role="status" className="rounded-md border p-3 text-sm">{pageMessage}</p>}
     {status.connected ? <section className="space-y-3 rounded-lg border bg-card p-5">

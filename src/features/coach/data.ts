@@ -14,7 +14,7 @@ export function serializeDailyCoachInput(day: DailyJournal, goals: GoalsView | n
       nutritionTotals: { caloriesKcal: item.calories, proteinG: item.proteinG, carbohydratesG: item.carbsG, fatG: item.fatG },
       isEstimate: item.isEstimate,
     })) })),
-    activities: day.activities.map((item) => ({ type: item.type, durationMinutes: item.durationMinutes, distanceKm: item.distanceKm, caloriesBurned: item.caloriesBurned, caloriesAreEstimate: item.energyIsEstimate })),
+    activities: day.activities.map((item) => ({ type: item.type, source: item.source, durationMinutes: item.durationMinutes, movingDurationSeconds: item.durationSeconds, elapsedDurationSeconds: item.elapsedDurationSeconds, distanceKm: item.distanceKm, caloriesBurned: item.caloriesBurned, caloriesAreEstimate: item.energyIsEstimate })),
     weightKg: day.weight?.weightKg ?? null,
     goals,
   };

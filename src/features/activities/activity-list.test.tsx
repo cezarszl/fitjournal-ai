@@ -9,7 +9,7 @@ vi.mock("./actions", () => ({ saveActivityAction, deleteActivityAction }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { ActivityList } from "./activity-list";
 
-const activity: ActivityView = { id: "a1", date: "2026-07-08", type: "RUN", startedAt: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, energyIsEstimate: false, notes: null };
+const activity: ActivityView = { id: "a1", date: "2026-07-08", type: "RUN", startedAt: null, durationMinutes: 30, durationSeconds: null, elapsedDurationSeconds: null, distanceKm: "5", elevationGainM: null, caloriesBurned: null, energyIsEstimate: false, notes: null, source: "MANUAL", externalActivityId: null, sourceName: null };
 const props = { date: "2026-07-08", timeZone: "Europe/Berlin", activities: [activity] };
 
 describe("activity UI", () => {

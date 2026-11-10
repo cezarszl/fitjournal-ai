@@ -46,6 +46,7 @@ describe("user-scoped Strava service", () => {
     const db = {
       $transaction: async (work: (transaction: typeof tx) => Promise<unknown>) => work(tx),
       stravaConnection: { findUnique: vi.fn(async () => row) },
+      activity: { findMany: vi.fn(async () => []) },
     } as never;
     const fetcher: StravaFetch = vi.fn(async (input, init) => {
       const url = String(input);
