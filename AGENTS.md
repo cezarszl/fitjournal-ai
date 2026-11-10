@@ -2,7 +2,7 @@
 
 ## Current phase
 
-The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–6 are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal UI, and mock-first AI Quick Entry are set up. Authentication remains a later task.
+The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–7 are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal UI, mock-first AI Quick Entry, and read-only statistics dashboard are set up. Authentication remains a later task.
 
 ## Project intent
 
@@ -18,6 +18,7 @@ Build a private, single-user nutrition and fitness journal with Next.js App Rout
 - Meal Server Actions in `src/features/meals/actions.ts` adapt UI drafts to the existing journal service. The browser supplies decimal strings and an optional local wall time; the server resolves the user's timezone and converts that time to a UTC instant. Reject nonexistent or ambiguous daylight-saving times rather than guessing.
 - Activity and weight Server Actions follow the same service boundary. Optional activity values become `null`, manually entered energy is marked estimated, and running pace is derived for display with decimal arithmetic. Weight history remains user-scoped; deleting weight never deletes a `DailyLog`.
 - AI Quick Entry defaults to `AI_PROVIDER=mock`. Parsing creates an editable draft in memory and never writes to the database. Approval revalidates and uses the journal service's atomic multi-entry create path. Never call the live OpenAI API without explicit user approval; see `docs/AI.md`.
+- Statistics queries resolve the local user on the server and never accept a client user ID. Range endpoints use the user's IANA timezone and date-only database keys. Read paths must not create `DailyLog` rows. Keep analytics aggregation in pure feature functions, use Decimal arithmetic before chart-number conversion, and preserve null for days without recorded meals.
 - Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
 - Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
 

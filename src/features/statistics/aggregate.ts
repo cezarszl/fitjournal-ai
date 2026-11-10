@@ -1,0 +1,166 @@
+import Decimal from "decimal.js";
+import { dailyNutritionTotals, type NutritionTotals } from "@/lib/nutrition/totals";
+import { shiftCalendarDate } from "@/lib/dates/calendar-date";
+import type { StatisticsPeriod } from "./range";
+
+export type ActivityKind = "RUN" | "TENNIS" | "GYM" | "BODYWEIGHT";
+export type ActivityRecord = {
+  type: ActivityKind;
+  durationMinutes: number | null;
+  distanceKm: string | null;
+  caloriesBurned: string | null;
+  energyIsEstimate: boolean;
+};
+export type NutritionItem = { calories: string; proteinG: string; carbsG: string; fatG: string };
+export type DailyRecord = { date: string; meals: { items: NutritionItem[] }[]; activities: ActivityRecord[] };
+export type WeightRecord = { date: string; weightKg: string };
+
+export type StatisticsDashboardData = {
+  period: StatisticsPeriod;
+  coverage: { mealDays: number; rangeDays: number };
+  averages: NutritionTotals | null;
+  dailyNutrition: { date: string; hasMeals: boolean; totals: NutritionTotals | null }[];
+  weight: {
+    latest: WeightRecord | null;
+    previous: WeightRecord | null;
+    changeKg: string | null;
+    measurements: WeightRecord[];
+  };
+  activities: {
+    sessionCount: number;
+    knownDurationMinutes: number;
+    byType: Record<ActivityKind, { count: number; durationMinutes: number }>;
+    runningCount: number;
+    runningDistanceKm: string;
+    runsWithDistance: number;
+    pacedRuns: number;
+    averageRunningPace: string | null;
+    recordedBurnEstimates: { calories: string | null; count: number };
+  };
+};
+
+const emptyActivityGroups = (): Record<ActivityKind, { count: number; durationMinutes: number }> => ({
+  RUN: { count: 0, durationMinutes: 0 }, TENNIS: { count: 0, durationMinutes: 0 },
+  GYM: { count: 0, durationMinutes: 0 }, BODYWEIGHT: { count: 0, durationMinutes: 0 },
+});
+
+function averageNutrition(days: readonly NutritionTotals[]): NutritionTotals | null {
+  if (days.length === 0) return null;
+  const totals = days.reduce((acc, value) => ({
+    calories: acc.calories.plus(value.calories), proteinG: acc.proteinG.plus(value.proteinG),
+    carbsG: acc.carbsG.plus(value.carbsG), fatG: acc.fatG.plus(value.fatG),
+  }), { calories: new Decimal(0), proteinG: new Decimal(0), carbsG: new Decimal(0), fatG: new Decimal(0) });
+  return {
+    calories: totals.calories.div(days.length).toDecimalPlaces(1).toString(),
+    proteinG: totals.proteinG.div(days.length).toDecimalPlaces(1).toString(),
+    carbsG: totals.carbsG.div(days.length).toDecimalPlaces(1).toString(),
+    fatG: totals.fatG.div(days.length).toDecimalPlaces(1).toString(),
+  };
+}
+
+function paceFromTotals(durationMinutes: Decimal, distanceKm: Decimal): string | null {
+  if (!durationMinutes.greaterThan(0) || !distanceKm.greaterThan(0)) return null;
+  const totalSeconds = durationMinutes.times(60).div(distanceKm).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+}
+
+function positiveDecimal(value: string | null): Decimal | null {
+  if (value === null) return null;
+  try {
+    const decimal = new Decimal(value);
+    return decimal.isFinite() && decimal.greaterThan(0) ? decimal : null;
+  } catch {
+    return null;
+  }
+}
+
+export function aggregateStatistics(input: {
+  period: StatisticsPeriod;
+  dailyRecords: readonly DailyRecord[];
+  weightsInRange: readonly WeightRecord[];
+  latestWeights: readonly WeightRecord[];
+}): StatisticsDashboardData {
+  const byDate = new Map(input.dailyRecords.map((record) => [record.date, record]));
+  const dailyNutrition: StatisticsDashboardData["dailyNutrition"] = [];
+  const mealDayTotals: NutritionTotals[] = [];
+  for (let offset = 0; offset < input.period.dayCount; offset++) {
+    const date = shiftCalendarDate(input.period.startDate, offset);
+    if (!date) continue;
+    const record = byDate.get(date);
+    const hasMeals = (record?.meals.length ?? 0) > 0;
+    const totals = hasMeals ? dailyNutritionTotals(record!.meals) : null;
+    if (totals) mealDayTotals.push(totals);
+    dailyNutrition.push({ date, hasMeals, totals });
+  }
+
+  const byType = emptyActivityGroups();
+  let totalDuration = new Decimal(0);
+  let runningDistance = new Decimal(0);
+  let pacedDuration = new Decimal(0);
+  let pacedDistance = new Decimal(0);
+  let estimatedBurn = new Decimal(0);
+  let sessionCount = 0;
+  let runningCount = 0;
+  let runsWithDistance = 0;
+  let pacedRuns = 0;
+  let estimatedBurnCount = 0;
+  for (const record of input.dailyRecords) {
+    for (const activity of record.activities) {
+      sessionCount++;
+      byType[activity.type].count++;
+      if (activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440) {
+        byType[activity.type].durationMinutes += activity.durationMinutes;
+        totalDuration = totalDuration.plus(activity.durationMinutes);
+      }
+      if (activity.type === "RUN") {
+        runningCount++;
+        const distance = positiveDecimal(activity.distanceKm);
+        const validDuration = activity.durationMinutes !== null && Number.isInteger(activity.durationMinutes) && activity.durationMinutes > 0 && activity.durationMinutes <= 1440;
+        if (distance) {
+          runningDistance = runningDistance.plus(distance);
+          runsWithDistance++;
+        }
+        if (distance && validDuration) {
+          pacedDuration = pacedDuration.plus(activity.durationMinutes!);
+          pacedDistance = pacedDistance.plus(distance);
+          pacedRuns++;
+        }
+      }
+      if (activity.caloriesBurned !== null && activity.energyIsEstimate) {
+        try {
+          const calories = new Decimal(activity.caloriesBurned);
+          if (calories.isFinite() && calories.greaterThanOrEqualTo(0)) {
+            estimatedBurn = estimatedBurn.plus(calories);
+            estimatedBurnCount++;
+          }
+        } catch {
+          // Malformed legacy values are ignored instead of breaking the dashboard.
+        }
+      }
+    }
+  }
+
+  const latest = input.latestWeights[0] ?? null;
+  const previous = input.latestWeights[1] ?? null;
+  const changeKg = latest && previous ? new Decimal(latest.weightKg).minus(previous.weightKg).toDecimalPlaces(2).toString() : null;
+  const pace = pacedRuns > 0 ? paceFromTotals(pacedDuration, pacedDistance) : null;
+
+  return {
+    period: input.period,
+    coverage: { mealDays: mealDayTotals.length, rangeDays: input.period.dayCount },
+    averages: averageNutrition(mealDayTotals),
+    dailyNutrition,
+    weight: { latest, previous, changeKg, measurements: [...input.weightsInRange] },
+    activities: {
+      sessionCount,
+      knownDurationMinutes: totalDuration.toNumber(),
+      byType,
+      runningCount,
+      runningDistanceKm: runningDistance.toDecimalPlaces(3).toString(),
+      runsWithDistance,
+      pacedRuns,
+      averageRunningPace: pace,
+      recordedBurnEstimates: { calories: estimatedBurnCount ? estimatedBurn.toDecimalPlaces(2).toString() : null, count: estimatedBurnCount },
+    },
+  };
+}

@@ -7,6 +7,7 @@ import { MealList } from "@/features/meals/meal-list";
 import { ActivityList } from "@/features/activities/activity-list";
 import { WeightSection } from "@/features/weight/weight-section";
 import { QuickEntry } from "@/features/quick-entry/quick-entry";
+import { SectionNavigation } from "@/features/journal/section-navigation";
 import {
   calendarDateSchema,
   formatCalendarDate,
@@ -59,6 +60,7 @@ export default async function JournalPage({
             {formatCalendarDate(date)} · {timeZone}
           </p>
         </div>
+        <SectionNavigation journalDate={date} />
         <DateNavigation date={date} />
       </header>
       <section aria-labelledby="totals-heading" className="space-y-3">
