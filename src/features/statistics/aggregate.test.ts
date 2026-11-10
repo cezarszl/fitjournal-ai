@@ -58,8 +58,15 @@ describe("statistics aggregation", () => {
     expect(result.activities).toMatchObject({ sessionCount: 0, averageRunningPace: null, runningDistanceKm: "0", recordedBurnEstimates: { calories: null, count: 0 } });
 
     const empty = aggregateStatistics({ period, dailyRecords: [], weightsInRange: [], latestWeights: [] });
-    expect(empty.weight).toEqual({ latest: null, previous: null, changeKg: null, measurements: [] });
+    expect(empty.weight).toEqual({ latest: null, previous: null, changeKg: null, targetWeightKg: null, measurements: [] });
     expect(empty.dailyNutrition.every((day) => day.totals === null)).toBe(true);
+  });
+
+  it("returns a configured target without inventing one when absent", () => {
+    const configured = aggregateStatistics({ period, dailyRecords: [], weightsInRange: [], latestWeights: [], targetWeightKg: "68.5" });
+    const absent = aggregateStatistics({ period, dailyRecords: [], weightsInRange: [], latestWeights: [] });
+    expect(configured.weight.targetWeightKg).toBe("68.5");
+    expect(absent.weight.targetWeightKg).toBeNull();
   });
 
   it("preserves per-day activity facts and marks dates without activity records", () => {

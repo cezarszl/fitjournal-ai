@@ -27,17 +27,18 @@ export function createStatisticsService(
       const endDate = requestedEndDate ? fromDatabaseDate(toDatabaseDate(requestedEndDate)) : todayInTimeZone(user.timeZone, now);
       const period = statisticsPeriod(range, endDate);
       const dateWhere = { gte: toDatabaseDate(period.startDate), lte: toDatabaseDate(period.endDate) };
-      const [logs, weightsInRange, latestWeights] = await Promise.all([
+      const [logs, weightsInRange, latestWeights, goals] = await Promise.all([
         db.dailyLog.findMany({ where: { userId: user.id, date: dateWhere }, select: { date: true,
           meals: { select: { items: { select: { calories: true, proteinG: true, carbsG: true, fatG: true, isEstimate: true } } } },
           activities: { where: { deletedAt: null }, select: { type: true, durationMinutes: true, durationSeconds: true, distanceKm: true, caloriesBurned: true, energyIsEstimate: true } } }, orderBy: { date: "asc" } }),
         db.weightEntry.findMany({ where: { userId: user.id, date: dateWhere }, orderBy: { date: "asc" }, select: { date: true, weightKg: true } }),
         db.weightEntry.findMany({ where: { userId: user.id }, orderBy: { date: "desc" }, take: 2, select: { date: true, weightKg: true } }),
+        db.userGoals.findUnique({ where: { userId: user.id }, select: { targetWeightKg: true } }),
       ]);
       const dailyRecords: DailyRecord[] = logs.map((log) => ({ date: fromDatabaseDate(log.date),
         meals: log.meals.map((meal) => ({ items: meal.items.map((item) => ({ calories: item.calories.toString(), proteinG: item.proteinG.toString(), carbsG: item.carbsG.toString(), fatG: item.fatG.toString(), isEstimate: item.isEstimate })) })),
         activities: log.activities.map((activity) => ({ type: activity.type, durationMinutes: activity.durationMinutes, durationSeconds: activity.durationSeconds, distanceKm: activity.distanceKm?.toString() ?? null, caloriesBurned: activity.caloriesBurned?.toString() ?? null, energyIsEstimate: activity.energyIsEstimate })) }));
-      return { ok: true, value: aggregateStatistics({ period, dailyRecords, weightsInRange: weightsInRange.map(asWeightRecord), latestWeights: latestWeights.map(asWeightRecord) }) };
+      return { ok: true, value: aggregateStatistics({ period, dailyRecords, weightsInRange: weightsInRange.map(asWeightRecord), latestWeights: latestWeights.map(asWeightRecord), targetWeightKg: goals?.targetWeightKg?.toString() ?? null }) };
     } catch { return { ok: false, error: { message: "Statistics could not be loaded. Please try again." } }; }
   }
   return {

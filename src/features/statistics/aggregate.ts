@@ -26,6 +26,7 @@ export type StatisticsDashboardData = {
     latest: WeightRecord | null;
     previous: WeightRecord | null;
     changeKg: string | null;
+    targetWeightKg: string | null;
     measurements: WeightRecord[];
   };
   activities: {
@@ -88,6 +89,7 @@ export function aggregateStatistics(input: {
   dailyRecords: readonly DailyRecord[];
   weightsInRange: readonly WeightRecord[];
   latestWeights: readonly WeightRecord[];
+  targetWeightKg?: string | null;
 }): StatisticsDashboardData {
   const byDate = new Map(input.dailyRecords.map((record) => [record.date, record]));
   const dailyNutrition: StatisticsDashboardData["dailyNutrition"] = [];
@@ -176,7 +178,7 @@ export function aggregateStatistics(input: {
     averages: averageNutrition(mealDayTotals),
     dailyNutrition,
     dailyActivity,
-    weight: { latest, previous, changeKg, measurements: [...input.weightsInRange] },
+    weight: { latest, previous, changeKg, targetWeightKg: input.targetWeightKg ?? null, measurements: [...input.weightsInRange] },
     activities: {
       sessionCount,
       knownDurationMinutes: totalDuration.div(60).toDecimalPlaces(1).toNumber(),

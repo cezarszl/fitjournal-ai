@@ -38,6 +38,7 @@ describe("statistics read service on the isolated test database", () => {
       db.weightEntry.create({ data: { userId: userA, date: day, weightKg: "70.00" } }),
       db.weightEntry.create({ data: { userId: userB, date: day, weightKg: "99.00" } }),
     ]);
+    await db.userGoals.create({ data: { userId: userA, targetWeightKg: "68.50" } });
     serviceA = createStatisticsService(db, () => db.user.findUnique({ where: { id: userA }, select: { id: true, timeZone: true } }));
     serviceB = createStatisticsService(db, () => db.user.findUnique({ where: { id: userB }, select: { id: true, timeZone: true } }));
   });
@@ -66,9 +67,11 @@ describe("statistics read service on the isolated test database", () => {
       expect(resultA.value.activities.knownDurationMinutes).toBe(30);
       expect(resultA.value.activities.averageRunningPace).toBe("6:00");
       expect(resultA.value.weight.latest?.weightKg).toBe("70");
+      expect(resultA.value.weight.targetWeightKg).toBe("68.5");
       expect(resultB.value.averages?.calories).toBe("999");
       expect(resultB.value.activities.sessionCount).toBe(0);
       expect(resultB.value.weight.latest?.weightKg).toBe("99");
+      expect(resultB.value.weight.targetWeightKg).toBeNull();
     }
     expect({
       logs: await db.dailyLog.count({ where: { userId: { in: userIds } } }),
