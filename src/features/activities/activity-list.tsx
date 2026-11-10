@@ -8,7 +8,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { timeInTimeZone } from "@/lib/dates/calendar-date";
 import type { ActivityView } from "@/features/journal/service";
 import { deleteActivityAction } from "./actions";
-import { ActivityForm, activityLabels } from "./activity-form";
+import { ActivityForm } from "./activity-form";
+import { activityLabels } from "./labels";
 import { runningPace } from "./pace";
 
 export function ActivityList({ date, timeZone, activities }: { date: string; timeZone: string; activities: ActivityView[] }) {

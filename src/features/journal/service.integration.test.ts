@@ -187,4 +187,45 @@ describe("journal service on the isolated test database", () => {
     expect(errorCodeOf(result)).toBe("VALIDATION");
     expect(await db.dailyLog.count({ where: { userId: userA, date: new Date("2027-05-01T00:00:00Z") } })).toBe(0);
   });
+
+  it("saves multiple approved entries in one transaction", async () => {
+    const date = "2027-06-01";
+    const result = valueOf(await serviceA.createEntriesAtomically({
+      date,
+      meals: [{ date, name: "Breakfast", items: [item] }, { date, name: "Lunch", items: [item] }],
+      activities: [{ date, type: "RUN", durationMinutes: 30, distanceKm: "5" }],
+    }));
+    expect(result.meals).toHaveLength(2);
+    expect(result.activities).toHaveLength(1);
+    const day = valueOf(await serviceA.getDailyJournal({ date }));
+    expect(day.meals).toHaveLength(2);
+    expect(day.activities).toHaveLength(1);
+    expect(await db.dailyLog.count({ where: { userId: userA, date: new Date(`${date}T00:00:00Z`) } })).toBe(1);
+  });
+
+  it("rolls back all entries when a later item fails inside approval", async () => {
+    const date = "2027-06-02";
+    const faultyDb = new Proxy(db, {
+      get(target, key) {
+        if (key !== "$transaction") return Reflect.get(target, key, target);
+        return (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => target.$transaction(async (tx) => {
+          const faultyTx = new Proxy(tx, {
+            get(transaction, model) {
+              if (model !== "activity") return Reflect.get(transaction, model, transaction);
+              return new Proxy(transaction.activity, {
+                get(delegate, operation) {
+                  if (operation === "create") return async () => { throw new Error("Injected activity failure"); };
+                  return Reflect.get(delegate, operation, delegate);
+                },
+              });
+            },
+          });
+          return work(faultyTx);
+        });
+      },
+    }) as PrismaClient;
+    const faultyService = createJournalService(faultyDb, () => db.user.findUnique({ where: { id: userA }, select: { id: true, timeZone: true } }));
+    expect(errorCodeOf(await faultyService.createEntriesAtomically({ date, meals: [{ date, name: "Breakfast", items: [item] }], activities: [{ date, type: "RUN" }] }))).toBe("DATABASE");
+    expect(await db.dailyLog.count({ where: { userId: userA, date: new Date(`${date}T00:00:00Z`) } })).toBe(0);
+  });
 });

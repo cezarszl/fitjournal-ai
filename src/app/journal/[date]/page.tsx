@@ -6,6 +6,7 @@ import { journal } from "@/features/journal/server";
 import { MealList } from "@/features/meals/meal-list";
 import { ActivityList } from "@/features/activities/activity-list";
 import { WeightSection } from "@/features/weight/weight-section";
+import { QuickEntry } from "@/features/quick-entry/quick-entry";
 import {
   calendarDateSchema,
   formatCalendarDate,
@@ -80,6 +81,7 @@ export default async function JournalPage({
           ))}
         </div>
       </section>
+      <QuickEntry key={`quick-${date}`} date={date} />
       <MealList
         key={`meals-${date}`}
         date={date}

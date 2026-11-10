@@ -1,0 +1,81 @@
+import { z } from "zod";
+import { calendarDateSchema } from "@/lib/dates/calendar-date";
+import { createMealSchema } from "@/features/meals/schema";
+import { createActivitySchema } from "@/features/activities/schema";
+import { wallTimeToInstant } from "@/lib/dates/calendar-date";
+
+// All keys are required for OpenAI Structured Outputs. Unknown facts use null.
+export const modelDraftSchema = z.strictObject({
+  meals: z.array(z.strictObject({
+    name: z.string(), time: z.string().nullable(), notes: z.string().nullable(),
+    items: z.array(z.strictObject({
+      name: z.string(), quantity: z.string().nullable(), unit: z.string().nullable(),
+      calories: z.string().nullable(), proteinG: z.string().nullable(), carbsG: z.string().nullable(), fatG: z.string().nullable(),
+      isEstimate: z.boolean(), assumption: z.string().nullable(),
+    })),
+  })),
+  activities: z.array(z.strictObject({
+    type: z.enum(["RUN", "TENNIS", "GYM", "BODYWEIGHT"]), time: z.string().nullable(),
+    durationMinutes: z.number().nullable(), distanceKm: z.string().nullable(), caloriesBurned: z.string().nullable(),
+    notes: z.string().nullable(), energyIsEstimate: z.boolean(), assumption: z.string().nullable(),
+  })),
+  assumptions: z.array(z.string()), warnings: z.array(z.string()), clarificationNeeds: z.array(z.string()),
+  mentionedDate: z.string().nullable(),
+});
+export type EntryDraft = z.infer<typeof modelDraftSchema>;
+
+export const draftSchema = modelDraftSchema.superRefine((draft, ctx) => {
+  const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+  if (draft.meals.length > 5) issue(["meals"], "Use at most five meals");
+  if (draft.activities.length > 5) issue(["activities"], "Use at most five activities");
+  for (const [i, meal] of draft.meals.entries()) {
+    if (!meal.name.trim() || meal.name.length > 120) issue(["meals", i, "name"], "Enter a meal name up to 120 characters");
+    if (meal.items.length === 0 || meal.items.length > 20) issue(["meals", i, "items"], "Use 1–20 food items");
+    if (meal.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(meal.time)) issue(["meals", i, "time"], "Use HH:mm time");
+    for (const [j, item] of meal.items.entries()) {
+      if (!item.name.trim() || item.name.length > 120) issue(["meals", i, "items", j, "name"], "Enter a food name up to 120 characters");
+      if (item.unit && item.unit.length > 30) issue(["meals", i, "items", j, "unit"], "Use a unit up to 30 characters");
+    }
+  }
+  for (const [i, activity] of draft.activities.entries()) {
+    if (activity.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(activity.time)) issue(["activities", i, "time"], "Use HH:mm time");
+  }
+  if (draft.mentionedDate && !calendarDateSchema.safeParse(draft.mentionedDate).success) issue(["mentionedDate"], "Use YYYY-MM-DD for mentioned date");
+  if ([...draft.assumptions, ...draft.warnings, ...draft.clarificationNeeds].length > 30) issue([], "Too many draft notes");
+});
+
+export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: string) {
+  const checked = draftSchema.safeParse(draft);
+  if (!checked.success) return { ok: false as const, issues: checked.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) };
+  if (!calendarDateSchema.safeParse(date).success) return { ok: false as const, issues: [{ path: "date", message: "Invalid selected date" }] };
+  const issues: { path: string; message: string }[] = [];
+  const meals = draft.meals.map((meal, i) => {
+    const time = meal.time ? wallTimeToInstant(date, meal.time, timeZone) : null;
+    if (time && !time.ok) issues.push({ path: `meals.${i}.time`, message: time.message });
+    const input = { date, name: meal.name, eatenAt: time?.ok ? time.instant : null, notes: meal.notes,
+      items: meal.items.map((item, j) => {
+        for (const field of ["quantity", "unit", "calories", "proteinG", "carbsG", "fatG"] as const) {
+          if (item[field] === null || item[field]?.trim() === "") issues.push({ path: `meals.${i}.items.${j}.${field}`, message: "Enter a value before approval" });
+        }
+        if (item.unit && !["g", "kg", "ml", "l", "piece", "slice", "serving", "szt", "porcja"].includes(item.unit.toLowerCase())) issues.push({ path: `meals.${i}.items.${j}.unit`, message: "Choose a supported unit" });
+        return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate };
+      }) };
+    const parsed = createMealSchema.safeParse(input);
+    if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `meals.${i}.${issue.path.join(".")}`, message: issue.message })));
+    return parsed.success ? parsed.data : null;
+  });
+  const activities = draft.activities.map((activity, i) => {
+    const time = activity.time ? wallTimeToInstant(date, activity.time, timeZone) : null;
+    if (time && !time.ok) issues.push({ path: `activities.${i}.time`, message: time.message });
+    const input = { date, type: activity.type, startedAt: time?.ok ? time.instant : null,
+      durationMinutes: activity.durationMinutes, distanceKm: activity.type === "RUN" ? activity.distanceKm : null,
+      caloriesBurned: activity.caloriesBurned, energyIsEstimate: activity.caloriesBurned !== null ? true : false,
+      notes: activity.notes };
+    const parsed = createActivitySchema.safeParse(input);
+    if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `activities.${i}.${issue.path.join(".")}`, message: issue.message })));
+    return parsed.success ? parsed.data : null;
+  });
+  if (issues.length) return { ok: false as const, issues };
+  if (meals.length + activities.length === 0) return { ok: false as const, issues: [{ path: "", message: "Select at least one entry" }] };
+  return { ok: true as const, meals: meals.filter((meal): meal is NonNullable<typeof meal> => meal !== null), activities: activities.filter((activity): activity is NonNullable<typeof activity> => activity !== null) };
+}

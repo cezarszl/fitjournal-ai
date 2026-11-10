@@ -170,6 +170,33 @@ async function getOrCreateDay(tx: Transaction, userId: string, date: string) {
   });
 }
 
+async function createMealInDay(tx: Transaction, dailyLogId: string, data: z.output<typeof createMealSchema>) {
+  return tx.meal.create({
+    data: {
+      dailyLogId, name: data.name, eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
+      notes: data.notes ?? null, items: { create: data.items },
+    },
+    include: { items: true },
+  });
+}
+
+async function createActivityInDay(tx: Transaction, dailyLogId: string, data: z.output<typeof createActivitySchema>) {
+  return tx.activity.create({
+    data: {
+      dailyLogId, type: data.type, startedAt: data.startedAt ? new Date(data.startedAt) : null,
+      durationMinutes: data.durationMinutes ?? null, distanceKm: data.distanceKm ?? null,
+      caloriesBurned: data.caloriesBurned ?? null, energyIsEstimate: data.energyIsEstimate,
+      notes: data.notes ?? null,
+    },
+  });
+}
+
+const createEntriesSchema = z.strictObject({
+  date: calendarDateSchema,
+  meals: z.array(createMealSchema).max(5),
+  activities: z.array(createActivitySchema).max(5),
+}).refine((data) => data.meals.length + data.activities.length > 0, "Select at least one entry");
+
 export function createJournalService(
   db: PrismaClient,
   resolveUser: ResolveUser = (client) =>
@@ -234,16 +261,7 @@ export function createJournalService(
         requireMatchingDay(data.eatenAt, data.date, user.timeZone, "eatenAt");
         const meal = await transactionWithDayRetry(db, async (tx) => {
           const day = await getOrCreateDay(tx, user.id, data.date);
-          return tx.meal.create({
-            data: {
-              dailyLogId: day.id,
-              name: data.name,
-              eatenAt: data.eatenAt ? new Date(data.eatenAt) : null,
-              notes: data.notes ?? null,
-              items: { create: data.items },
-            },
-            include: { items: true },
-          });
+          return createMealInDay(tx, day.id, data);
         });
         return mealView(meal, data.date);
       });
@@ -285,20 +303,34 @@ export function createJournalService(
         requireMatchingDay(data.startedAt, data.date, user.timeZone, "startedAt");
         const activity = await transactionWithDayRetry(db, async (tx) => {
           const day = await getOrCreateDay(tx, user.id, data.date);
-          return tx.activity.create({
-            data: {
-              dailyLogId: day.id,
-              type: data.type,
-              startedAt: data.startedAt ? new Date(data.startedAt) : null,
-              durationMinutes: data.durationMinutes ?? null,
-              distanceKm: data.distanceKm ?? null,
-              caloriesBurned: data.caloriesBurned ?? null,
-              energyIsEstimate: data.energyIsEstimate,
-              notes: data.notes ?? null,
-            },
-          });
+          return createActivityInDay(tx, day.id, data);
         });
         return activityView(activity, data.date);
+      });
+    },
+
+    createEntriesAtomically(input: unknown): Promise<Result<{ meals: MealView[]; activities: ActivityView[] }>> {
+      return execute(createEntriesSchema, input, async (data, user) => {
+        for (const meal of data.meals) {
+          if (meal.date !== data.date) throw new ExpectedError("VALIDATION", "Meal date differs from selected date");
+          requireMatchingDay(meal.eatenAt, data.date, user.timeZone, "eatenAt");
+        }
+        for (const activity of data.activities) {
+          if (activity.date !== data.date) throw new ExpectedError("VALIDATION", "Activity date differs from selected date");
+          requireMatchingDay(activity.startedAt, data.date, user.timeZone, "startedAt");
+        }
+        const created = await transactionWithDayRetry(db, async (tx) => {
+          const day = await getOrCreateDay(tx, user.id, data.date);
+          const meals = [];
+          const activities = [];
+          for (const meal of data.meals) meals.push(await createMealInDay(tx, day.id, meal));
+          for (const activity of data.activities) activities.push(await createActivityInDay(tx, day.id, activity));
+          return { meals, activities };
+        });
+        return {
+          meals: created.meals.map((meal) => mealView(meal, data.date)),
+          activities: created.activities.map((activity) => activityView(activity, data.date)),
+        };
       });
     },
 

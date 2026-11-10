@@ -13,8 +13,7 @@ import type { ActivityView } from "@/features/journal/service";
 import { saveActivityAction } from "./actions";
 import { adaptActivityForm, type ActivityFormInput } from "./form-adapter";
 import { runningPace } from "./pace";
-
-export const activityLabels = { RUN: "Running", TENNIS: "Tennis", GYM: "Gym", BODYWEIGHT: "Bodyweight" } as const;
+import { activityLabels } from "./labels";
 
 export function ActivityForm({ date, timeZone, activity, onDone }: { date: string; timeZone: string; activity?: ActivityView; onDone: (saved?: boolean) => void }) {
   const router = useRouter();

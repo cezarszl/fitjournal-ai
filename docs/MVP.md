@@ -85,7 +85,7 @@ Sources: [Next.js installation](https://nextjs.org/docs/app/getting-started/inst
 
 ## Current boundary
 
-The architecture was reviewed and Sprints 1–5 are complete. The daily journal's meal, activity, and weight CRUD use Server Actions that delegate to the existing journal service. Authentication and AI remain future work. The homepage redirects to today's date in the configured user timezone; opening an empty date does not create a `DailyLog`.
+The architecture was reviewed and Sprints 1–6 are complete. The daily journal's meal, activity, and weight CRUD use Server Actions that delegate to the existing journal service. AI Quick Entry has a mock-first editable draft and explicit approval path; see `docs/AI.md`. Authentication remains future work. The homepage redirects to today's date in the configured user timezone; opening an empty date does not create a `DailyLog`.
 
 The meal form keeps quantities and nutrient totals as decimal strings and uses `decimal.js` for browser-side live sums. Saved nutrient values cover the full consumed quantity; changing a quantity does not automatically recalculate the nutrients. An optional eating time is interpreted in the user's configured IANA timezone on the server. Times skipped or repeated by daylight-saving transitions require correction rather than an implicit timezone guess. The UI uses a small set of shadcn/ui controls and system light/dark colors.
 
