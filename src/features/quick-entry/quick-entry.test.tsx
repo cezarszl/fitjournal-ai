@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LocaleProvider } from "@/i18n/locale-provider";
 import type { EntryDraft } from "./draft-schema";
 
 const { analyzeQuickEntryAction, approveQuickEntryAction, refresh } = vi.hoisted(() => ({ analyzeQuickEntryAction: vi.fn(), approveQuickEntryAction: vi.fn(), refresh: vi.fn() }));
@@ -10,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { QuickEntry } from "./quick-entry";
 
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: null, unit: "g", calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false, assumption: null, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }], activities: [{ type: "RUN", time: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: ["Rice: complete values"], mentionedDate: null };
+const renderEn = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
 
 describe("quick-entry review UI", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -18,7 +20,7 @@ describe("quick-entry review UI", () => {
     const user = userEvent.setup();
     const estimated: EntryDraft = { meals: [{ name: "Meal", time: null, notes: null, items: [{ name: "Banana", quantity: "120", unit: "g", calories: "106.80", proteinG: "1.32", carbsG: "27.36", fatG: "0.36", isEstimate: true, assumption: "Assumes a raw medium banana; general composition estimate.", productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Banana", libraryBrand: null }] }], activities: [], assumptions: [], warnings: ["Nutrition is approximate; verify the variety and edible amount."], clarificationNeeds: [], mentionedDate: null };
     analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: estimated });
-    render(<QuickEntry date="2026-07-08" />);
+    renderEn(<QuickEntry date="2026-07-08" />);
     await user.type(screen.getByLabelText("What did you eat or do?"), "Ate a banana, about 120 g");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect(await screen.findByText("Review draft")).toBeTruthy();
@@ -35,7 +37,7 @@ describe("quick-entry review UI", () => {
     analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: draft });
     let resolveApproval!: (value: unknown) => void;
     approveQuickEntryAction.mockImplementation(() => new Promise((resolve) => { resolveApproval = resolve; }));
-    render(<QuickEntry date="2026-07-08" />);
+    renderEn(<QuickEntry date="2026-07-08" />);
     await user.type(screen.getByLabelText("What did you eat or do?"), "Ate rice and ran 5 km");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect(await screen.findByText("Review draft")).toBeTruthy();
@@ -56,7 +58,7 @@ describe("quick-entry review UI", () => {
   it("shows analysis errors without creating a draft", async () => {
     const user = userEvent.setup();
     analyzeQuickEntryAction.mockResolvedValue({ ok: false, error: { code: "PROVIDER", message: "Analysis unavailable" } });
-    render(<QuickEntry date="2026-07-08" />);
+    renderEn(<QuickEntry date="2026-07-08" />);
     await user.type(screen.getByLabelText("What did you eat or do?"), "Ate rice");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Analysis unavailable");
@@ -67,7 +69,7 @@ describe("quick-entry review UI", () => {
     const estimated: EntryDraft = { ...draft, activities: [], meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: "250", unit: "g", calories: "250", proteinG: "20", carbsG: "30", fatG: "10", isEstimate: true, assumption: null, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }] };
     analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: estimated });
     approveQuickEntryAction.mockResolvedValue({ ok: true, value: { mealCount: 1, activityCount: 0, productCount: 1, templateSaved: true } });
-    render(<QuickEntry date="2026-07-08" />);
+    renderEn(<QuickEntry date="2026-07-08" />);
     await user.type(screen.getByLabelText("What did you eat or do?"), "Ate 250 g rice");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect(await screen.findByText("Review draft")).toBeTruthy();

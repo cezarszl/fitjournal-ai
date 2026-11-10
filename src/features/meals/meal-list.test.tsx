@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LocaleProvider } from "@/i18n/locale-provider";
 import type { MealView } from "@/features/journal/service";
 
 const { saveMealAction, deleteMealAction, refresh } = vi.hoisted(() => ({ saveMealAction: vi.fn(), deleteMealAction: vi.fn(), refresh: vi.fn() }));
@@ -12,6 +13,7 @@ import { MealList } from "./meal-list";
 
 const meal: MealView = { id: "m1", date: "2026-07-08", name: "Lunch", eatenAt: null, notes: null, items: [{ id: "i1", name: "Rice", quantity: "100", unit: "g", calories: "100", proteinG: "2", carbsG: "20", fatG: "1", isEstimate: false, foodProductId: null, nutritionSource: null }], totals: { calories: "100", proteinG: "2", carbsG: "20", fatG: "1" } };
 const props = { date: "2026-07-08", timeZone: "Europe/Berlin", meals: [meal] };
+const renderEn = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
 
 describe("meal UI", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -19,7 +21,7 @@ describe("meal UI", () => {
   it("requires confirmation before deleting and displays deletion errors", async () => {
     const user = userEvent.setup();
     deleteMealAction.mockResolvedValue({ ok: false, error: { code: "DATABASE", message: "Delete failed" } });
-    render(<MealList {...props} />);
+    renderEn(<MealList {...props} />);
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(deleteMealAction).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -30,7 +32,7 @@ describe("meal UI", () => {
   });
   it("blocks invalid quantity and shows updated totals after a successful edit", async () => {
     const user = userEvent.setup();
-    render(<MealList {...props} />);
+    renderEn(<MealList {...props} />);
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const quantity = screen.getByLabelText("Consumed quantity");
     await user.clear(quantity); await user.type(quantity, "-2");

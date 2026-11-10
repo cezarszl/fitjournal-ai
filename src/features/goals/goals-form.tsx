@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveGoalsAction } from "./actions";
 import type { GoalsView } from "./service";
+import { useCopy } from "@/i18n/copy";
 
 const fields: {
   key: keyof GoalsView;
@@ -29,6 +30,7 @@ const fields: {
   },
 ];
 export function GoalsForm({ initial }: { initial: GoalsView | null }) {
+  const t = useCopy();
   const [values, setValues] = useState<GoalsView>(
     initial ??
       (Object.fromEntries(fields.map(({ key }) => [key, null])) as GoalsView),
@@ -40,7 +42,7 @@ export function GoalsForm({ initial }: { initial: GoalsView | null }) {
     setMessage("");
     startTransition(async () => {
       const result = await saveGoalsAction(values);
-      setMessage(result.ok ? "Goals saved." : result.error.message);
+      setMessage(result.ok ? t("Goals saved.") : result.error.message);
       if (result.ok)
         setValues(
           result.value ??
@@ -53,13 +55,12 @@ export function GoalsForm({ initial }: { initial: GoalsView | null }) {
   return (
     <form onSubmit={submit} className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Targets are personal tracking settings, not intake recommendations.
-        Leave any target blank to disable it. Nutrition targets are independent.
+        {t("Targets are personal tracking settings, not intake recommendations. Leave any target blank to disable it. Nutrition targets are independent.")}
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map(({ key, label, unit, step }) => (
           <label key={key} className="space-y-2 text-sm font-medium">
-            {label}
+            {t(label as never)}
             <div className="flex items-center gap-2">
               <Input
                 aria-label={label}
@@ -79,7 +80,7 @@ export function GoalsForm({ initial }: { initial: GoalsView | null }) {
       </div>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={isPending}>
-          {isPending ? "Saving…" : "Save targets"}
+          {isPending ? t("Saving…") : t("Save targets")}
         </Button>
         <p
           aria-live="polite"
