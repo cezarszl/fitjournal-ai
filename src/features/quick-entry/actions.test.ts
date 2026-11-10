@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EntryDraft, ModelEntryDraft } from "./draft-schema";
 
-const { analyze, approveEntriesAtomically, revalidatePath, findFoodMatches } = vi.hoisted(() => ({ analyze: vi.fn(), approveEntriesAtomically: vi.fn(), revalidatePath: vi.fn(), findFoodMatches: vi.fn(async () => ({ ok: true, value: [] })) }));
+const { analyze, approveEntriesAtomically, revalidatePath, findFoodMatches, getLocale } = vi.hoisted(() => ({ analyze: vi.fn(), approveEntriesAtomically: vi.fn(), revalidatePath: vi.fn(), findFoodMatches: vi.fn(async () => ({ ok: true, value: [] })), getLocale: vi.fn(async () => "en") }));
 vi.mock("./provider", () => ({ configuredProvider: () => ({ analyze }) }));
 vi.mock("@/features/journal/server", () => ({ journal: { approveEntriesAtomically } }));
 vi.mock("@/features/journal/local-time-zone", () => ({ localTimeZone: async () => "Europe/Berlin" }));
 vi.mock("next/cache", () => ({ revalidatePath }));
+vi.mock("next-intl/server", () => ({ getLocale }));
 vi.mock("@/features/foods/server", () => ({ foodLibrary: { findExactMatches: findFoodMatches } }));
 import { analyzeQuickEntryAction, approveQuickEntryAction } from "./actions";
+import { localizeQuickEntryMessage, quickEntryMessage } from "./user-messages";
 
 const modelItem = { name: "Rice", quantity: "100", unit: "g", calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", isEstimate: true, assumption: null };
 const item = { ...modelItem, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null };
@@ -15,10 +17,26 @@ const modelDraft: ModelEntryDraft = { meals: [{ name: "Lunch", time: null, notes
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: modelDraft.activities, assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
 
 describe("quick-entry actions", () => {
-  beforeEach(() => { vi.clearAllMocks(); findFoodMatches.mockResolvedValue({ ok: true, value: [] }); });
+  beforeEach(() => { vi.clearAllMocks(); getLocale.mockResolvedValue("en"); findFoodMatches.mockResolvedValue({ ok: true, value: [] }); });
   it("analyzes without persisting any entries", async () => {
     analyze.mockResolvedValue(modelDraft);
     expect((await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice and ran 5 km" })).ok).toBe(true);
+    expect(approveEntriesAtomically).not.toHaveBeenCalled();
+  });
+  it("passes the server-selected Polish locale to the provider without affecting nutrition", async () => {
+    getLocale.mockResolvedValue("pl");
+    analyze.mockResolvedValue(modelDraft);
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Zjadłem 100 g ryżu" });
+    expect(result.ok).toBe(true);
+    expect(analyze).toHaveBeenCalledWith("Zjadłem 100 g ryżu", "2026-07-08", "pl");
+    expect(result).toMatchObject({ ok: true, value: { meals: [{ items: [{ calories: "130", proteinG: "2.7" }] }] } });
+    expect(approveEntriesAtomically).not.toHaveBeenCalled();
+  });
+  it("returns localizable server validation errors and never calls the provider for invalid requests", async () => {
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "x" });
+    expect(result).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+    if (!result.ok) expect(localizeQuickEntryMessage("pl", result.error.message)).toContain("Wpisz opis o długości");
+    expect(analyze).not.toHaveBeenCalled();
     expect(approveEntriesAtomically).not.toHaveBeenCalled();
   });
   it("keeps populated food nutrition estimates flagged in an editable draft", async () => {
@@ -52,7 +70,7 @@ describe("quick-entry actions", () => {
       ok: true,
       value: {
         meals: [{ items: [{ quantity: null, unit: null, calories: null, proteinG: null, carbsG: null, fatG: null }] }],
-        clarificationNeeds: [expect.stringContaining("quantity and unit")],
+        clarificationNeeds: [quickEntryMessage.missingAmount],
       },
     });
     expect(approveEntriesAtomically).not.toHaveBeenCalled();

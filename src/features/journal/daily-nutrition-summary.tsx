@@ -42,9 +42,9 @@ export function DailyNutritionSummary({ locale, totals, goals, hasMeals }: {
           <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl bg-secondary/55 p-4 sm:p-5">
             <div className="flex items-center gap-2 text-sm font-medium text-secondary-foreground"><Flame aria-hidden="true" className="size-4" />{t("Calories consumed")}</div>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground sm:text-5xl">{hasMeals ? format(totals.calories) : "—"}</span>
-              <span className="text-sm text-muted-foreground">kcal</span>
-              {calorieTarget !== null && calorieTarget !== undefined && <span className="text-sm text-muted-foreground">/ {format(calorieTarget)} {t("target")}</span>}
+              <span className="whitespace-nowrap text-4xl font-semibold tracking-tight tabular-nums text-foreground sm:text-5xl">{hasMeals ? format(totals.calories) : "—"}</span>
+              <span className="whitespace-nowrap text-sm text-muted-foreground">kcal</span>
+              {calorieTarget !== null && calorieTarget !== undefined && <span className="whitespace-nowrap text-sm text-muted-foreground">/ {format(calorieTarget)} {t("target")}</span>}
             </div>
             {!hasMeals ? <p className="text-sm text-muted-foreground">{t("No food records")}</p> : calorie ? <p className={`text-sm font-medium ${calorie.exceededBy !== null ? "text-destructive" : "text-primary"}`}>{goalMessage(calorie)}</p> : <p className="text-sm text-muted-foreground">{t("No target configured")}</p>}
             {calorie && goalBar(calorie)}
@@ -60,7 +60,7 @@ export function DailyNutritionSummary({ locale, totals, goals, hasMeals }: {
               const macroValue = label === "Protein" ? totals.proteinG : label === "Carbohydrates" ? totals.carbsG : totals.fatG;
               return <div key={label} className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-border/80 bg-card p-3 sm:p-4">
                 <div className="flex items-center gap-2"><span className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold ${tone === "protein" ? "bg-chart-protein/10 text-chart-protein" : tone === "carbs" ? "bg-chart-carbs/10 text-chart-carbs" : "bg-chart-fat/10 text-chart-fat"}`}>{icon}</span><span className="text-sm font-medium text-muted-foreground">{t(key as Parameters<typeof copyFor>[1])}</span></div>
-                <p className="break-words text-2xl font-semibold tracking-tight tabular-nums">{hasMeals ? format(macroValue) : "—"}<span className="ml-1 text-sm font-normal text-muted-foreground">g</span></p>
+                <p className="text-2xl font-semibold tracking-tight tabular-nums"><span className="whitespace-nowrap">{hasMeals ? format(macroValue) : "—"}<span className="ml-1 text-sm font-normal text-muted-foreground">g</span></span></p>
                 {entry && target !== null && target !== undefined ? <>
                   <p className={`text-xs font-medium ${entry.exceededBy !== null ? "text-destructive" : "text-muted-foreground"}`}>{goalMessage(entry)}</p>
                   {goalBar(entry, tone)}

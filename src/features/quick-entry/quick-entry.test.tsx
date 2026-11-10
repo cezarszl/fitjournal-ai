@@ -11,7 +11,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { QuickEntry } from "./quick-entry";
 
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: null, unit: "g", calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false, assumption: null, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }], activities: [{ type: "RUN", time: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: ["Rice: complete values"], mentionedDate: null };
-const renderEn = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
+const renderLocale = (ui: React.ReactNode, locale: "en" | "pl" = "en") => render(<LocaleProvider locale={locale}>{ui}</LocaleProvider>);
+const renderEn = (ui: React.ReactNode) => renderLocale(ui, "en");
 
 describe("quick-entry review UI", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -63,6 +64,34 @@ describe("quick-entry review UI", () => {
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Analysis unavailable");
     expect(screen.queryByText("Review draft")).toBeNull();
+  });
+  it.each([
+    ["en", "No completed meals or physical activities were detected in the provided journal text.", "Please provide meal or activity entries"],
+    ["pl", "W podanym opisie nie wykryto ukończonego posiłku ani aktywności fizycznej.", "Podaj posiłek"],
+  ] as const)("localizes deterministic no-entry feedback for ddd in %s", async (locale, warningText, clarificationText) => {
+    const user = userEvent.setup();
+    const empty: EntryDraft = { meals: [], activities: [], assumptions: [], warnings: ["[[fitjournal.quick-entry:no-entries]]"], clarificationNeeds: ["[[fitjournal.quick-entry:provide-details]]"], mentionedDate: null };
+    analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: empty });
+    renderLocale(<QuickEntry date="2026-07-08" />, locale);
+    await user.type(screen.getByLabelText(locale === "pl" ? "Co udało Ci się zjeść lub zrobić?" : "What did you eat or do?"), "ddd");
+    await user.click(screen.getByRole("button", { name: locale === "pl" ? "Analizuj" : "Analyze" }));
+    expect(await screen.findByText(warningText)).toBeTruthy();
+    expect(screen.getByText(clarificationText, { exact: false })).toBeTruthy();
+    expect(approveQuickEntryAction).not.toHaveBeenCalled();
+  });
+  it("keeps an editable draft when the locale changes and localizes its application messages", async () => {
+    const user = userEvent.setup();
+    const estimated: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: "100", unit: "g", calories: "130", proteinG: "2.7", carbsG: "28", fatG: "0.3", isEstimate: true, assumption: "[[fitjournal.quick-entry:estimate-assumption]]", productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }], activities: [], assumptions: ["Rice: [[fitjournal.quick-entry:estimate-assumption]]"], warnings: [], clarificationNeeds: [], mentionedDate: null };
+    analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: estimated });
+    const ui = <QuickEntry date="2026-07-08" />;
+    const view = renderLocale(ui, "en");
+    await user.type(screen.getByLabelText("What did you eat or do?"), "Ate 100 g rice");
+    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(await screen.findByText("Estimated using general food composition values per 100 g; verify the product and preparation.")).toBeTruthy();
+    view.rerender(<LocaleProvider locale="pl">{ui}</LocaleProvider>);
+    expect(screen.getByText("Szacunek na podstawie ogólnych wartości dla 100 g; sprawdź konkretny produkt i sposób przygotowania.")).toBeTruthy();
+    expect(screen.getByText("Część objaśnień wersji roboczej powstała w języku angielskim. Nadal możesz edytować tę wersję roboczą.")).toBeTruthy();
+    expect((screen.getByLabelText("Nazwa produktu") as HTMLInputElement).value).toBe("Rice");
   });
   it("keeps the current editable draft visible if a replacement analysis fails", async () => {
     const user = userEvent.setup();

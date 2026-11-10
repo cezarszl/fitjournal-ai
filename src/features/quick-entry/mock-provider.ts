@@ -1,5 +1,7 @@
 import Decimal from "decimal.js";
+import type { Locale } from "@/i18n/shared";
 import type { ModelEntryDraft } from "./draft-schema";
+import { quickEntryMessage, selectedJournalDateWarning } from "./user-messages";
 
 const foodPer100g: Record<string, [string, string, string, string]> = {
   rice: ["130", "2.7", "28", "0.3"], ryz: ["130", "2.7", "28", "0.3"],
@@ -19,15 +21,17 @@ function mockFood(name: string, quantity: string | null, unit: string | null) {
   return {
     name, quantity, unit,
     calories: values?.[0] ?? null, proteinG: values?.[1] ?? null, carbsG: values?.[2] ?? null, fatG: values?.[3] ?? null,
-    isEstimate: Boolean(values), assumption: values ? "Mock food-table estimate per 100 g; verify against your food label" : null,
+    isEstimate: Boolean(values), assumption: values ? quickEntryMessage.estimateAssumption : null,
   };
 }
 
-export function mockAnalyze(text: string, selectedDate: string): ModelEntryDraft {
+export function mockAnalyze(text: string, selectedDate: string, locale: Locale = "en"): ModelEntryDraft {
+  // The mock stores stable message codes, so rendered copy follows the locale without changing parsing.
+  void locale;
   const draft: ModelEntryDraft = { meals: [], activities: [], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
   const mentionedDate = /\b\d{4}-\d{2}-\d{2}\b/.exec(text)?.[0] ?? null;
   draft.mentionedDate = mentionedDate;
-  if (mentionedDate && mentionedDate !== selectedDate) draft.warnings.push(`Text mentions ${mentionedDate}; entries remain on selected date ${selectedDate}.`);
+  if (mentionedDate && mentionedDate !== selectedDate) draft.warnings.push(selectedJournalDateWarning([mentionedDate], selectedDate));
   const parts = text.split(/[;\n]+|(?<=[.!?])\s+|\s+(?:then|potem|następnie)\s+|\s+(?:and|i)\s+(?=(?:ran|run|played tennis|pobieg\w*|bieg\w*|tennis|tenis\w*|gym|siłown\w*|bodyweight|pompki|breakfast|lunch|dinner|snack|śniadanie|obiad|kolacja))/i).map((part) => part.trim()).filter(Boolean);
   for (const part of parts) {
     const simple = normalize(part);
@@ -62,10 +66,13 @@ export function mockAnalyze(text: string, selectedDate: string): ModelEntryDraft
     }
     for (const item of items) {
       if (item.assumption) draft.assumptions.push(`${item.name}: ${item.assumption}`);
-      else draft.clarificationNeeds.push(`${item.name}: check quantity, unit, and nutrient totals before saving.`);
+      else draft.clarificationNeeds.push(quickEntryMessage.reviewValues);
     }
     draft.meals.push({ name: category, time: time ? `${time[1]}:${time[2]}` : null, notes: null, items });
   }
-  if (!draft.meals.length && !draft.activities.length) draft.warnings.push("No completed meal or activity was recognized.");
+  if (!draft.meals.length && !draft.activities.length) {
+    draft.warnings.push(quickEntryMessage.noEntries);
+    draft.clarificationNeeds.push(quickEntryMessage.provideDetails);
+  }
   return draft;
 }

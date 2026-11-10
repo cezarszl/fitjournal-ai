@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockAnalyze } from "./mock-provider";
+import { localizeQuickEntryMessage } from "./user-messages";
 
 describe("deterministic mock provider", () => {
   it("extracts Polish meal ingredients and a run as editable estimates", () => {
@@ -26,6 +27,19 @@ describe("deterministic mock provider", () => {
     const result = mockAnalyze("I felt tired today.", "2026-07-08");
     expect(result.meals).toHaveLength(0);
     expect(result.activities).toHaveLength(0);
+  });
+  it("returns deterministic no-entry codes for short unrecognized input in either locale", () => {
+    const english = mockAnalyze("ddd", "2026-07-08", "en");
+    const polish = mockAnalyze("ddd", "2026-07-08", "pl");
+    expect(english).toEqual(polish);
+    expect(localizeQuickEntryMessage("en", english.warnings[0])).toBe("No completed meals or physical activities were detected in the provided journal text.");
+    expect(localizeQuickEntryMessage("pl", polish.warnings[0])).toBe("W podanym opisie nie wykryto ukończonego posiłku ani aktywności fizycznej.");
+    expect(localizeQuickEntryMessage("pl", polish.clarificationNeeds[0])).toContain("Podaj posiłek");
+  });
+  it("keeps ambiguous missing-amount nutrition null and reports localized clarification", () => {
+    const result = mockAnalyze("I ate some rice", "2026-07-08", "pl");
+    expect(result.meals[0].items[0]).toMatchObject({ quantity: null, calories: null, proteinG: null });
+    expect(localizeQuickEntryMessage("pl", result.clarificationNeeds[0])).toContain("ilość, jednostkę");
   });
   it("separates a meal and run connected in one sentence", () => {
     const result = mockAnalyze("Zjadłem 100 g ryżu i pobiegłem 5 km w 30 min", "2026-07-08");

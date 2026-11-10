@@ -3,6 +3,7 @@ import { calendarDateSchema } from "@/lib/dates/calendar-date";
 import { createMealSchema } from "@/features/meals/schema";
 import { createActivitySchema } from "@/features/activities/schema";
 import { wallTimeToInstant } from "@/lib/dates/calendar-date";
+import { quickEntryMessage } from "./user-messages";
 
 const modelProductSuggestionSchema = z.strictObject({
   id: z.string(), name: z.string(), brand: z.string().nullable(), referenceQuantity: z.string(), referenceUnit: z.enum(["G", "ML"]),
@@ -54,11 +55,11 @@ export function prepareModelDraft(draft: ModelEntryDraft): EntryDraft {
       const amountKnown = Boolean(item.quantity?.trim() && item.unit?.trim());
       if (!amountKnown) {
         const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");
-        const message = `${item.name}: add the consumed quantity and unit before nutrition can be estimated.`;
+        const message = quickEntryMessage.missingAmount;
         if (!clarificationNeeds.includes(message)) clarificationNeeds.push(message);
         return { ...item, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false,
           productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: item.name, libraryBrand: null,
-          assumption: hasNutrition ? "Nutrition was omitted because the consumed amount or unit is unknown." : item.assumption };
+          assumption: hasNutrition ? quickEntryMessage.missingAmountAssumption : item.assumption };
       }
 
       const hasNutrition = [item.calories, item.proteinG, item.carbsG, item.fatG].some((value) => value !== null && value.trim() !== "");

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { draftSchema, mapDraftToCommands, prepareModelDraft, type EntryDraft } from "./draft-schema";
 import { modelDraftSchema } from "./draft-schema";
 import { zodTextFormat } from "openai/helpers/zod";
+import { localizeQuickEntryMessage, quickEntryMessage } from "./user-messages";
 
 const item = { name: "Rice", quantity: "150", unit: "g", calories: "195", proteinG: "4.05", carbsG: "42", fatG: "0.45", isEstimate: true, assumption: "Mock estimate", productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null };
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [item] }], activities: [{ type: "RUN", time: "18:00", durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
@@ -36,7 +37,8 @@ describe("quick-entry draft boundary", () => {
   it("clears nutrition and requests clarification when consumed amount or unit is missing", () => {
     const modeled = prepareModelDraft({ ...draft, activities: [], meals: [{ ...draft.meals[0], items: [{ ...item, quantity: null, unit: null, isEstimate: true }] }] });
     expect(modeled.meals[0].items[0]).toMatchObject({ quantity: null, unit: null, calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false });
-    expect(modeled.clarificationNeeds).toContain("Rice: add the consumed quantity and unit before nutrition can be estimated.");
+    expect(modeled.clarificationNeeds).toContain(quickEntryMessage.missingAmount);
+    expect(localizeQuickEntryMessage("pl", modeled.clarificationNeeds[0])).toContain("spożytą ilość i jednostkę");
     expect(mapDraftToCommands(modeled, "2026-07-08", "Europe/Berlin").ok).toBe(false);
   });
   it("rejects unsupported units and invalid quantities at approval", () => {

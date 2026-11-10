@@ -37,4 +37,17 @@ describe("daily nutrition summary", () => {
     expect(markup).toContain("Nie ustawiono celu");
     expect(markup).toContain("Zarządzaj celami");
   });
+
+  it.each([
+    ["pl", "182,81 / 400 g"],
+    ["en", "182.81 / 400 g"],
+  ] as const)("keeps formatted macro value and unit together in %s", (locale, valueLabel) => {
+    const goals = { dailyCalories: null, dailyProteinG: "100", dailyCarbsG: "400", dailyFatG: "50", targetWeightKg: null, weeklyRunningDistanceKm: null };
+    const markup = renderToStaticMarkup(createElement(DailyNutritionSummary, {
+      locale, goals, hasMeals: true,
+      totals: { calories: "1900", proteinG: "75", carbsG: "182.81", fatG: "40" },
+    }));
+    expect(markup).toContain(`whitespace-nowrap tabular-nums text-muted-foreground">${valueLabel}</span>`);
+    expect(markup).toContain(`class="whitespace-nowrap">${locale === "pl" ? "182,81" : "182.81"}<span`);
+  });
 });

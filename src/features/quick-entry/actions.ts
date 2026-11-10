@@ -13,6 +13,8 @@ import type { FoodProductView } from "@/features/foods/service";
 import { foodNamesMatch } from "@/features/foods/name-matching";
 import { toReferenceNutrition } from "@/features/foods/reference-calculator";
 import { nameSchema } from "@/lib/validation/fields";
+import { getLocale } from "next-intl/server";
+import { selectedJournalDateWarning } from "./user-messages";
 
 type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE"; message: string; issues?: { path: string; message: string }[] };
 type QuickResult<T> = { ok: true; value: T } | { ok: false; error: QuickError };
@@ -23,7 +25,9 @@ export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult
   const parsed = analyzeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: { code: "VALIDATION", message: "Enter a description of 3–2000 characters and choose a valid date.", issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) } };
   try {
-    const untrusted = await configuredProvider().analyze(parsed.data.text, parsed.data.date);
+    const requestedLocale = await getLocale();
+    const locale = requestedLocale === "pl" ? "pl" : "en";
+    const untrusted = await configuredProvider().analyze(parsed.data.text, parsed.data.date, locale);
     const modelDraft = modelDraftSchema.safeParse(untrusted);
     if (!modelDraft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
     const prepared = prepareModelDraft(modelDraft.data);
@@ -39,7 +43,7 @@ export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult
     if (validMentionedDate) draft.data.mentionedDate = validMentionedDate;
     const differing = textDates.filter((mentioned) => mentioned !== parsed.data.date);
     if (differing.length && !draft.data.warnings.some((warning) => warning.includes(parsed.data.date))) {
-      draft.data.warnings.push(`Text mentions ${differing.join(", ")}; entries remain on selected date ${parsed.data.date}.`);
+      draft.data.warnings.push(selectedJournalDateWarning(differing, parsed.data.date));
     }
     return { ok: true, value: draft.data };
   } catch (error) {

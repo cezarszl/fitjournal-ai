@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import OpenAI from "openai";
-import { analyzeWithOpenAI, classifyOpenAIException, readParsedResponse } from "./real-provider";
+import { analyzeWithOpenAI, classifyOpenAIException, readParsedResponse, systemPromptForLocale } from "./real-provider";
 import { ProviderError } from "./provider-error";
 
 const originalKey = process.env.OPENAI_API_KEY;
@@ -15,6 +15,18 @@ describe("real provider configuration", () => {
   it("returns a successfully parsed structured draft", () => {
     const draft = { meals: [], activities: [], assumptions: [], warnings: [], clarificationNeeds: [], mentionedDate: null };
     expect(readParsedResponse({ status: "completed", output_parsed: draft })).toBe(draft);
+  });
+
+  it("requests Polish or English explanations while retaining the extraction and nutrition rules", () => {
+    const polish = systemPromptForLocale("pl");
+    const english = systemPromptForLocale("en");
+    expect(polish).toContain("Write user-facing warning, assumption, and clarification text in Polish.");
+    expect(english).toContain("Write user-facing warning, assumption, and clarification text in English.");
+    for (const prompt of [polish, english]) {
+      expect(prompt).toContain("estimate kcal, protein, carbohydrates and fat for the FULL consumed amount");
+      expect(prompt).toContain("Never infer unmentioned entries");
+      expect(prompt).toContain("explicit user approval");
+    }
   });
 
   it("classifies token exhaustion as an incomplete response with specific guidance", () => {
