@@ -10,8 +10,10 @@ import { journal } from "@/features/journal/server";
 import { localTimeZone } from "@/features/journal/local-time-zone";
 import { mapStravaActivity } from "./import-mapping";
 import { z } from "zod";
+import { requireOwner } from "@/lib/auth-owner";
 
 async function assertLocalSameOrigin() {
+  await requireOwner();
   const requestHeaders = await headers();
   assertLocalRequestHost(requestHeaders.get("host"));
   if (requestHeaders.get("origin") !== "http://localhost:3000") throw new Error("Local same-origin request required.");

@@ -1,0 +1,30 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { LocaleProvider } from "@/i18n/locale-provider";
+
+const mocks = vi.hoisted(() => ({ signInEmail: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signIn: { email: mocks.signInEmail } } }));
+
+import { LoginForm } from "./login-form";
+
+afterEach(() => cleanup());
+
+describe("owner login form", () => {
+  it.each([
+    ["en", "Welcome back", "Password", "Email or password is incorrect. Try again."],
+    ["pl", "Witaj ponownie", "Hasło", "Nieprawidłowy adres e-mail lub hasło. Spróbuj ponownie."],
+  ] as const)("renders localized fields and generic credential errors (%s)", async (locale, heading, passwordLabel, genericError) => {
+    mocks.signInEmail.mockResolvedValue({ error: { message: "email exists" } });
+    render(<NextIntlClientProvider locale={locale} messages={{}}><LocaleProvider locale={locale}><LoginForm /></LocaleProvider></NextIntlClientProvider>);
+    expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+    expect(screen.getByLabelText(passwordLabel)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(locale === "pl" ? "Adres e-mail" : "Email"), { target: { value: "owner@example.test" } });
+    fireEvent.change(screen.getByLabelText(passwordLabel), { target: { value: "not-the-password" } });
+    fireEvent.click(screen.getByRole("button", { name: locale === "pl" ? "Zaloguj się" : "Sign in" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(genericError));
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+});

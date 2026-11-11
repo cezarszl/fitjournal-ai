@@ -15,13 +15,15 @@ import { toReferenceNutrition } from "@/features/foods/reference-calculator";
 import { nameSchema } from "@/lib/validation/fields";
 import { getLocale } from "next-intl/server";
 import { selectedJournalDateWarning } from "./user-messages";
+import { requireOwner } from "@/lib/auth-owner";
 
-type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE"; message: string; issues?: { path: string; message: string }[] };
+type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE" | "UNAUTHORIZED"; message: string; issues?: { path: string; message: string }[] };
 type QuickResult<T> = { ok: true; value: T } | { ok: false; error: QuickError };
 
 const analyzeSchema = z.strictObject({ date: calendarDateSchema, text: z.string().trim().min(3).max(2000) });
 
 export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult<EntryDraft>> {
+  try { await requireOwner(); } catch { return { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in to continue." } }; }
   const parsed = analyzeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: { code: "VALIDATION", message: "Enter a description of 3–2000 characters and choose a valid date.", issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) } };
   try {
@@ -52,6 +54,7 @@ export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult
 }
 
 export async function approveQuickEntryAction(raw: unknown): Promise<QuickResult<{ mealCount: number; activityCount: number; productCount: number; templateSaved: boolean }>> {
+  try { await requireOwner(); } catch { return { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in to continue." } }; }
   const envelope = z.strictObject({ date: calendarDateSchema, draft: z.unknown(), saveTemplate: z.strictObject({ mealIndex: z.number().int().min(0).max(4), name: nameSchema }).nullable().optional() }).safeParse(raw);
   if (!envelope.success) return { ok: false, error: { code: "VALIDATION", message: "Invalid selected date or draft." } };
   const { date, draft } = envelope.data;

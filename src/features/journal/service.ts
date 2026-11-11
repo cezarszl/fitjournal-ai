@@ -256,8 +256,9 @@ const approveEntriesSchema = z.strictObject({
 
 export function createJournalService(
   db: PrismaClient,
-  resolveUser: ResolveUser = (client) =>
-    client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true, timeZone: true } }),
+  resolveUser: ResolveUser = (client) => process.env.NODE_ENV === "production"
+    ? Promise.resolve(null)
+    : client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true, timeZone: true } }),
 ) {
   async function execute<S extends z.ZodType, T>(
     schema: S,

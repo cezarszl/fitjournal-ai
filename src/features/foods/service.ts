@@ -15,7 +15,7 @@ const productView = (row: FoodProduct): FoodProductView => ({ ...row, referenceQ
 const templateView = (row: MealTemplate & { items: MealTemplateItem[] }): MealTemplateView => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), items: row.items.map((item) => ({ ...item, quantity: item.quantity.toString(), calories: item.calories.toString(), proteinG: item.proteinG.toString(), carbsG: item.carbsG.toString(), fatG: item.fatG.toString() })) });
 const selectItems = { items: { orderBy: { id: "asc" as const } } };
 
-export function createFoodLibraryService(db: PrismaClient, resolveUser: ResolveUser = (client) => client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true } })) {
+export function createFoodLibraryService(db: PrismaClient, resolveUser: ResolveUser = (client) => process.env.NODE_ENV === "production" ? Promise.resolve(null) : client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true } })) {
   async function userId() { return (await resolveUser(db))?.id ?? null; }
   async function verifyProducts(ids: (string | null)[], owner: string) {
     const unique = [...new Set(ids.filter((id): id is string => id !== null))];

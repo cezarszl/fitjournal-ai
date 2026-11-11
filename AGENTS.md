@@ -2,7 +2,7 @@
 
 ## Current phase
 
-The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. Sprints 1–8B are complete: the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal UI, mock-first AI Quick Entry, statistics, optional goals, ephemeral AI coaching, personal food library, and saved meals are set up. Sprint 8C extends the AI approval transaction with optional library products and meal templates. Authentication remains a later task.
+The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. The application includes the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal, mock-first AI Quick Entry, statistics, goals, AI coaching, food library, saved meals, and Strava import. Single-owner authentication is being added before internet deployment.
 
 ## Project intent
 
@@ -26,6 +26,7 @@ Build a private, single-user nutrition and fitness journal with Next.js App Rout
 - Sprint 8B's additive food-library migration is committed and applied. Keep future schema changes additive and review them with the user before application. `pnpm test:db` applies pending migrations to the guarded isolated test database; never reset/truncate the development database.
 - Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
 - Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
+- In production, resolve the domain owner only through a verified server session. The fixed local identity may be used only as a development compatibility fallback and must never be used in production.
 
 ## Working agreements
 

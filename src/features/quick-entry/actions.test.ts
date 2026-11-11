@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EntryDraft, ModelEntryDraft } from "./draft-schema";
 
-const { analyze, approveEntriesAtomically, revalidatePath, findFoodMatches, getLocale } = vi.hoisted(() => ({ analyze: vi.fn(), approveEntriesAtomically: vi.fn(), revalidatePath: vi.fn(), findFoodMatches: vi.fn(async () => ({ ok: true, value: [] })), getLocale: vi.fn(async () => "en") }));
+const { analyze, approveEntriesAtomically, revalidatePath, findFoodMatches, getLocale, requireOwner } = vi.hoisted(() => ({ analyze: vi.fn(), approveEntriesAtomically: vi.fn(), revalidatePath: vi.fn(), findFoodMatches: vi.fn(async () => ({ ok: true, value: [] })), getLocale: vi.fn(async () => "en"), requireOwner: vi.fn(async () => ({ id: "owner" })) }));
 vi.mock("./provider", () => ({ configuredProvider: () => ({ analyze }) }));
 vi.mock("@/features/journal/server", () => ({ journal: { approveEntriesAtomically } }));
 vi.mock("@/features/journal/local-time-zone", () => ({ localTimeZone: async () => "Europe/Berlin" }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 vi.mock("next-intl/server", () => ({ getLocale }));
 vi.mock("@/features/foods/server", () => ({ foodLibrary: { findExactMatches: findFoodMatches } }));
+vi.mock("@/lib/auth-owner", () => ({ requireOwner }));
 import { analyzeQuickEntryAction, approveQuickEntryAction } from "./actions";
 import { localizeQuickEntryMessage, quickEntryMessage } from "./user-messages";
 
@@ -18,6 +19,12 @@ const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, it
 
 describe("quick-entry actions", () => {
   beforeEach(() => { vi.clearAllMocks(); getLocale.mockResolvedValue("en"); findFoodMatches.mockResolvedValue({ ok: true, value: [] }); });
+  it("blocks anonymous analysis before it can call the provider", async () => {
+    requireOwner.mockRejectedValueOnce(new Error("Unauthorized"));
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice" });
+    expect(result.ok).toBe(false);
+    expect(analyze).not.toHaveBeenCalled();
+  });
   it("analyzes without persisting any entries", async () => {
     analyze.mockResolvedValue(modelDraft);
     expect((await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ate rice and ran 5 km" })).ok).toBe(true);

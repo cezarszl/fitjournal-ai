@@ -3,6 +3,7 @@ import { consumeOAuthState } from "@/features/strava/crypto";
 import { assertLocalRequestHost, getStravaConfig } from "@/features/strava/config";
 import { exchangeAuthorizationCode } from "@/features/strava/http";
 import { strava } from "@/features/strava/server";
+import { getAuthenticatedOwner } from "@/lib/auth-owner";
 
 export const dynamic = "force-dynamic";
 const localPage = "http://localhost:3000/integrations/strava";
@@ -16,6 +17,7 @@ export async function GET(request: NextRequest) {
     return redirect;
   };
   try {
+    if (!await getAuthenticatedOwner()) return response("unauthorized");
     assertLocalRequestHost(request.headers.get("host"));
     const config = getStravaConfig();
     const params = request.nextUrl.searchParams;

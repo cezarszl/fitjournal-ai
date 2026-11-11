@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSignedState } from "@/features/strava/crypto";
 import { assertLocalRequestHost, getStravaConfig } from "@/features/strava/config";
+import { getAuthenticatedOwner } from "@/lib/auth-owner";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!await getAuthenticatedOwner()) return new NextResponse("Unauthorized.", { status: 401 });
     assertLocalRequestHost(request.headers.get("host"));
     const config = getStravaConfig();
     if (request.headers.get("origin") !== "http://localhost:3000") return new NextResponse("Local same-origin request required.", { status: 403 });

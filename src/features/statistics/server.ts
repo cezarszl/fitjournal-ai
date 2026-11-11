@@ -1,11 +1,11 @@
 import "server-only";
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { LOCAL_USER_ID } from "@/lib/db/local-user";
 import { fromDatabaseDate, isValidTimeZone, todayInTimeZone, toDatabaseDate } from "@/lib/dates/calendar-date";
 import { prisma } from "@/lib/db/prisma";
 import { aggregateStatistics, type DailyRecord, type WeightRecord } from "./aggregate";
 import { statisticsPeriod, type StatisticsRange } from "./range";
+import { resolveAuthenticatedOwner } from "@/lib/auth-owner";
 
 type UserContext = { id: string; timeZone: string };
 type ResolveUser = (db: PrismaClient) => Promise<UserContext | null>;
@@ -17,7 +17,7 @@ function asWeightRecord(entry: { date: Date; weightKg: Prisma.Decimal }): Weight
 
 export function createStatisticsService(
   db: PrismaClient,
-  resolveUser: ResolveUser = (client) => client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true, timeZone: true } }),
+  resolveUser: ResolveUser = resolveAuthenticatedOwner,
 ) {
   async function loadDashboard(range: StatisticsRange, requestedEndDate?: string, now = new Date()): Promise<StatisticsResult<ReturnType<typeof aggregateStatistics>>> {
     try {
@@ -47,4 +47,4 @@ export function createStatisticsService(
   };
 }
 
-export const statistics = createStatisticsService(prisma);
+export const statistics = createStatisticsService(prisma, resolveAuthenticatedOwner);

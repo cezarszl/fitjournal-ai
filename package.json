@@ -19,11 +19,16 @@
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:status": "prisma migrate status"
+    "db:status": "prisma migrate status",
+    "owner:provision": "tsx prisma/provision-owner.ts",
+    "owner:change-password": "tsx prisma/change-owner-password.ts"
   },
   "dependencies": {
+    "@better-auth/prisma-adapter": "1.7.20",
+    "@node-rs/argon2": "2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "better-auth": "1.7.20",
     "class-variance-authority": "0.7.1",
     "cn": "^0.5.2",
     "decimal.js": "10.6.0",

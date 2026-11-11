@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDay: vi.fn(), getGoals: vi.fn(), getWeek: vi.fn(), createFeedback: vi.fn(),
+  requireOwner: vi.fn(async () => ({ id: "owner" })),
 }));
 vi.mock("@/features/journal/server", () => ({ journal: { getDailyJournal: mocks.getDay } }));
 vi.mock("@/features/goals/server", () => ({ goals: { get: mocks.getGoals } }));
 vi.mock("@/features/statistics/server", () => ({ statistics: { getDashboardEndingOn: mocks.getWeek } }));
 vi.mock("./provider", () => ({ coachMode: () => "mock", createCoachFeedback: mocks.createFeedback }));
+vi.mock("@/lib/auth-owner", () => ({ requireOwner: mocks.requireOwner }));
 
 import { analyzeCoachAction } from "./actions";
 
@@ -23,6 +25,12 @@ describe("coach analyze actions", () => {
     expect(result.ok).toBe(true); expect(mocks.getDay).toHaveBeenCalledWith({ date: "2026-11-10" });
     expect(mocks.getGoals).toHaveBeenCalledOnce(); expect(mocks.createFeedback).toHaveBeenCalledOnce();
     expect(mocks.getWeek).not.toHaveBeenCalled();
+  });
+  it("does not call the coach provider for an anonymous request", async () => {
+    mocks.requireOwner.mockRejectedValueOnce(new Error("Unauthorized"));
+    const result = await analyzeCoachAction("daily", { date: "2026-11-10", language: "en" });
+    expect(result.ok).toBe(false);
+    expect(mocks.createFeedback).not.toHaveBeenCalled();
   });
   it("requests exactly seven calendar days ending on the selected date", async () => {
     await analyzeCoachAction("weekly", { date: "2026-11-10", language: "pl" });

@@ -11,7 +11,7 @@ function view(row: Record<keyof GoalsView, unknown>): GoalsView {
   return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value === null ? null : String(value)])) as GoalsView;
 }
 
-export function createGoalsService(db: PrismaClient, resolveUser: ResolveUser = (client) => client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true } })) {
+export function createGoalsService(db: PrismaClient, resolveUser: ResolveUser = (client) => process.env.NODE_ENV === "production" ? Promise.resolve(null) : client.user.findUnique({ where: { id: LOCAL_USER_ID }, select: { id: true } })) {
   return {
     async get(): Promise<GoalsResult<GoalsView | null>> {
       try { const user = await resolveUser(db); if (!user) return { ok: false, error: { message: "Run pnpm db:seed to create the local user." } }; const row = await db.userGoals.findUnique({ where: { userId: user.id }, select: fields }); return { ok: true, value: row ? view(row) : null }; }

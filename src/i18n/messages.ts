@@ -537,6 +537,15 @@ const en = {
   "Saved meal": "Saved meal", "Choose a template": "Choose a template",
   "This ingredient has no available linked product; if you change quantity, update its full-quantity nutrient values too.": "This ingredient has no available linked product; if you change quantity, update its full-quantity nutrient values too.",
   "Adding…": "Adding…", "Add meal to {date}": "Add meal to {date}",
+  "Owner sign in": "Owner sign in", "Welcome back": "Welcome back", "Sign in to your personal journal.": "Sign in to your personal journal.",
+  "Email": "Email", "Password": "Password", "Show password": "Show password", "Hide password": "Hide password",
+  "Email or password is incorrect. Try again.": "Email or password is incorrect. Try again.",
+  "Open the app using its configured address and try again.": "Open the app using its configured address and try again.",
+  "Too many sign-in attempts. Wait a little and try again.": "Too many sign-in attempts. Wait a little and try again.",
+  "Sign-in is temporarily unavailable. Try again later.": "Sign-in is temporarily unavailable. Try again later.",
+  "Signing in…": "Signing in…", "Sign in": "Sign in",
+  "Sign out": "Sign out", "Your session has ended.": "Your session has ended.",
+  "Sign in to continue.": "Sign in to continue.",
 } as const;
 
 const polishOverrides: Partial<Record<keyof typeof en, string>> = {
@@ -1065,6 +1074,14 @@ const polishOverrides: Partial<Record<keyof typeof en, string>> = {
   "Ingredient {number}": "Składnik {number}",
   "Save a product": "Zapisz produkt", "A personal nutrition and fitness journal.": "Osobisty dziennik żywienia i aktywności fizycznej.",
   "The journal data is too large to analyze.": "Dane dziennika są zbyt obszerne do analizy.", "The AI response was invalid. Please try again.": "Odpowiedź AI jest nieprawidłowa. Spróbuj ponownie.",
+  "Owner sign in": "Logowanie właściciela", "Welcome back": "Witaj ponownie", "Sign in to your personal journal.": "Zaloguj się do swojego dziennika.",
+  "Email": "Adres e-mail", "Password": "Hasło", "Show password": "Pokaż hasło", "Hide password": "Ukryj hasło",
+  "Email or password is incorrect. Try again.": "Nieprawidłowy adres e-mail lub hasło. Spróbuj ponownie.", "Signing in…": "Logowanie…", "Sign in": "Zaloguj się",
+  "Open the app using its configured address and try again.": "Otwórz aplikację pod skonfigurowanym adresem i spróbuj ponownie.",
+  "Too many sign-in attempts. Wait a little and try again.": "Zbyt wiele prób logowania. Odczekaj chwilę i spróbuj ponownie.",
+  "Sign-in is temporarily unavailable. Try again later.": "Logowanie jest chwilowo niedostępne. Spróbuj ponownie później.",
+  "Sign out": "Wyloguj się", "Your session has ended.": "Sesja została zakończona.",
+  "Sign in to continue.": "Zaloguj się, aby kontynuować.",
   "Analysis could not be completed. Check AI_PROVIDER configuration.": "Nie udało się ukończyć analizy. Sprawdź konfigurację AI_PROVIDER.", "Choose a valid journal date and language.": "Wybierz prawidłową datę dziennika i język.",
 };
 

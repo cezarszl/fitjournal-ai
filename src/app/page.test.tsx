@@ -4,7 +4,7 @@ import { todayInTimeZone } from "@/lib/dates/calendar-date";
 const redirect = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/features/journal/local-time-zone", () => ({ localTimeZone: async () => "Europe/Berlin" }));
-import HomePage from "./page";
+import HomePage from "./(app)/page";
 
 describe("homepage", () => {
   beforeEach(() => redirect.mockReset());

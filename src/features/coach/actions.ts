@@ -10,8 +10,10 @@ import { coachMode, createCoachFeedback } from "./provider";
 import { ProviderError } from "@/features/quick-entry/provider-error";
 import type { DailyJournal } from "@/features/journal/service";
 import type { StatisticsDashboardData } from "@/features/statistics/aggregate";
+import { requireOwner } from "@/lib/auth-owner";
 
 export async function analyzeCoachAction(kind: "daily" | "weekly", raw: unknown) {
+  try { await requireOwner(); } catch { return { ok: false as const, error: "Sign in to continue." }; }
   const parsed = coachRequestSchema.safeParse(raw);
   if (!parsed.success || !calendarDateSchema.safeParse(parsed.data?.date).success || !z.enum(["daily", "weekly"]).safeParse(kind).success) return { ok: false as const, error: "Choose a valid journal date and language." };
   try {
