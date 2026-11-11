@@ -16,4 +16,10 @@ describe("production CSP and Proxy scope", () => {
     const matcher = config.matcher[0];
     expect(matcher.source).toContain("(?!api|_next/static|_next/image");
   });
+
+  it("keeps form submissions same-origin while allowing top-level OAuth navigation", () => {
+    const policy = buildContentSecurityPolicy("oauth-nonce", false);
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).not.toContain("form-action https://www.strava.com");
+  });
 });

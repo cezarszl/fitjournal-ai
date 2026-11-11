@@ -22,9 +22,11 @@ export async function POST(request: NextRequest) {
     const state = await issueOAuthState(prisma, config.encryptionKey, { ownerId: ownerSession.owner.id, sessionId: ownerSession.sessionId });
     const url = new URL("https://www.strava.com/oauth/authorize");
     url.search = new URLSearchParams({ client_id: config.clientId, response_type: "code", redirect_uri: config.redirectUri, approval_prompt: "auto", scope: "activity:read", state }).toString();
-    const response = NextResponse.redirect(url, 303);
+    // Return the fixed provider URL as data. The authenticated client performs
+    // a top-level navigation after this response sets the state cookie; a 303
+    // from a form POST is subject to CSP form-action in Chrome.
+    const response = NextResponse.json({ authorizationUrl: url.toString() }, { status: 200, headers: { "Cache-Control": "no-store" } });
     response.cookies.set("strava_oauth_state", state, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/api/strava/callback", maxAge: 300 });
-    response.headers.set("Cache-Control", "no-store");
     return response;
   } catch {
     return new NextResponse("Could not start Strava authorization.", { status: 503, headers: { "Cache-Control": "no-store" } });

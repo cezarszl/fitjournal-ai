@@ -5,8 +5,8 @@ import { copyFor, type CopyKey } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
 import { PageHeader, SectionHeader } from "@/components/dashboard/page-header";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Activity, CircleCheck, Link2, ShieldCheck } from "lucide-react";
+import { Activity, CircleCheck, ShieldCheck } from "lucide-react";
+import { StravaConnectButton } from "@/features/strava/connect-button";
 import { getStravaImportStartDate } from "@/features/strava/import-window";
 import { prisma } from "@/lib/db/prisma";
 import { requireOwner } from "@/lib/auth-owner";
@@ -41,7 +41,7 @@ export default async function StravaPage({ searchParams }: { searchParams: Promi
       {!status.scopes?.includes("activity:read_all") && <p className="flex items-start gap-2 rounded-xl bg-muted/60 p-3 text-sm text-muted-foreground"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />{t("Only activities visible under activity:read are available. Access to Only You/private activities requires requesting activity:read_all and reconnecting with that consent.")}</p>}
     </CardContent></Card> : <Card className="rounded-2xl shadow-sm"><CardContent className="space-y-4 p-4 sm:p-5">
       <SectionHeader title={t("Connect your Strava account")} description={t("FitJournal requests only activity:read, which covers Everyone and Followers activities. activity:read_all is required for Only You/private activities and is not requested in this sprint.")} />
-      <form method="post" action="/api/strava/connect"><Button className="min-h-11 w-full sm:w-auto"><Link2 aria-hidden="true" />{t("Connect Strava account")}</Button></form>
+      <StravaConnectButton />
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><Activity aria-hidden="true" className="size-4 shrink-0" />{t("OAuth uses the configured canonical FitJournal origin for this environment.")}</p>
     </CardContent></Card>}
     <StravaBrowser connected={status.connected} startDate={getStravaImportStartDate()} reviewDuplicateIds={latestSync?.possibleDuplicateIds.slice(0, 20) ?? []} />
