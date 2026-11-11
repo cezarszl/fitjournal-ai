@@ -1,5 +1,7 @@
 # FitJournal AI — Production Readiness Audit
 
+> **Superseding status (Sprint 12D, 2026-11-11):** This file is the original Sprint 12A audit and contains historical findings/plans that are no longer current. Since that audit, single-owner Better Auth, owner provisioning, and durable post-login Strava sync were implemented; the owner and eight migrations are reported applied to production Neon. Current deployment decisions, environment status, fixed security issues, manual gates, and the readiness recommendation are maintained in [DEPLOYMENT.md](./DEPLOYMENT.md). The production application has not yet been deployed. A current-policy review identified a blocker between the app's persistent/analytics/AI use of imported Strava data and the [Strava API Policy](https://www.strava.com/legal/api_policy); keep production Strava disabled until resolved. Do not use old statements below that say authentication or the Strava sync migration is still pending as current status.
+
 **Audit date:** 2026-11-11  
 **Scope:** Static repository/security review, current official vendor documentation review, and requested automated verification. This is a plan only. No application code, Prisma schema, migrations, credentials, or local journal records were changed.
 

@@ -11,7 +11,9 @@ function createPrismaClient(): PrismaClient {
     throw new Error("DATABASE_URL is required to connect to PostgreSQL");
   }
 
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  // Keep each warm serverless instance's pool small; Neon provides the shared
+  // transaction pool behind DATABASE_URL for application traffic.
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 3, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 10_000 }) });
 }
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();

@@ -2,7 +2,7 @@
 
 ## Current phase
 
-The architecture plan has been reviewed and approved with the changes recorded in `docs/MVP.md` and `docs/DATABASE.md`. The application includes the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested server-side business layer, daily journal, mock-first AI Quick Entry, statistics, goals, AI coaching, food library, saved meals, and Strava import. Single-owner authentication is being added before internet deployment.
+The application includes the Next.js shell, local PostgreSQL/Prisma ORM 7 database, tested business layer, daily journal, mock-first AI Quick Entry, statistics, goals, AI Coach, food library, saved meals, Strava import/sync, and single-owner Better Auth authentication. Production uses a fresh Neon database; the owner and eight migrations are already present there. Sprint 12D is production-readiness/deployment preparation only. Do not deploy, migrate, reset, seed, reprovision, or import real Strava activity without explicit user approval. See `docs/DEPLOYMENT.md` for the manual release gates.
 
 ## Project intent
 
@@ -27,6 +27,8 @@ Build a private, single-user nutrition and fitness journal with Next.js App Rout
 - Keep routes thin and organize UI, schemas, and operations by feature. Prefer simple transactions and derived totals over caches or generic frameworks.
 - Pin Prisma to the supported major-7 schema/client workflow described in `docs/DATABASE.md`, using the conventional `prisma.config.ts`, unless the user approves a revised plan after checking current release status.
 - In production, resolve the domain owner only through a verified server session. The fixed local identity may be used only as a development compatibility fallback and must never be used in production.
+- For release preparation, treat the production Neon database and its owner as live user data. Do not run database commands against it without an explicit approval; builds must generate the Prisma Client but never migrate or seed.
+- Keep production Strava disabled until the current Strava API Policy compatibility issue documented in `docs/DEPLOYMENT.md` is resolved. In particular, do not send Strava-derived data to AI or analytics, and do not import real activities during verification.
 
 ## Working agreements
 

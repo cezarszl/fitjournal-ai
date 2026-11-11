@@ -9,9 +9,10 @@ import { hashOwnerPassword, ownerPasswordPolicy, verifyOwnerPassword } from "@/l
 import { authFailureStage, safeAuthErrorCode } from "@/lib/auth-diagnostics";
 import { requestStravaSync } from "@/features/strava/sync-jobs";
 import { isSuccessfulEmailLogin } from "@/features/strava/login-trigger";
+import { authConfigurationError, PRODUCTION_AUTH_URL } from "@/lib/auth-config";
 
 const production = process.env.NODE_ENV === "production";
-const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+const baseURL = process.env.BETTER_AUTH_URL ?? (production ? PRODUCTION_AUTH_URL : "http://localhost:3000");
 // Runtime handlers validate the real production secret before using Better Auth.
 // A non-secret build placeholder keeps Next's static route analysis deterministic.
 const secret = process.env.BETTER_AUTH_SECRET ?? (production ? "fitjournal-build-placeholder-never-used-in-production" : "fitjournal-local-development-only-secret-change-before-deploying");
@@ -46,12 +47,8 @@ function authDatabase(database: PrismaClient) {
 }
 
 export function assertAuthConfiguration(): void {
-  if (production && (!process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.length < 32)) {
-    throw new Error("BETTER_AUTH_SECRET must contain at least 32 characters in production.");
-  }
-  if (production && (!process.env.BETTER_AUTH_URL || !process.env.BETTER_AUTH_URL.startsWith("https://"))) {
-    throw new Error("BETTER_AUTH_URL must be the canonical HTTPS origin in production.");
-  }
+  const error = authConfigurationError(process.env);
+  if (error) throw new Error(error);
 }
 
 /** Translate Better Auth's known sign-in diagnostics to safe stage-only events. */

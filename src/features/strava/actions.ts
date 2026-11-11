@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { assertLocalRequestHost } from "./config";
+import { assertStravaRequestOrigin } from "./config";
 import { pageSchema } from "./schema";
 import { StravaApiError } from "./http";
 import { strava } from "./server";
@@ -13,16 +13,15 @@ import { toActivityView } from "./format";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth-owner";
 
-async function assertLocalSameOrigin() {
+async function assertStravaSameOrigin() {
   await requireOwner();
   const requestHeaders = await headers();
-  assertLocalRequestHost(requestHeaders.get("host"));
-  if (requestHeaders.get("origin") !== "http://localhost:3000") throw new Error("Local same-origin request required.");
+  assertStravaRequestOrigin(requestHeaders.get("host"), requestHeaders.get("origin"));
 }
 
 export async function loadStravaActivitiesAction(pageInput: number) {
   try {
-    await assertLocalSameOrigin();
+    await assertStravaSameOrigin();
     const page = pageSchema.parse(pageInput);
     const result = await strava.activities(page);
     return { ok: true as const, ...result };
@@ -34,7 +33,7 @@ export async function loadStravaActivitiesAction(pageInput: number) {
 
 export async function loadStravaDuplicateCandidatesAction(idsInput: unknown) {
   try {
-    await assertLocalSameOrigin();
+    await assertStravaSameOrigin();
     const ids = z.array(z.string().regex(/^\d{1,16}$/)).min(1).max(20).parse(idsInput);
     const states = await journal.getStravaImportStates(ids);
     if (!states.ok) throw new Error(states.error.message);
@@ -109,13 +108,13 @@ async function importActivities(idsInput: unknown, confirmedInput: unknown, rest
 }
 
 export async function importSelectedStravaActivitiesAction(ids: unknown, confirmedIds: unknown = [], restoreIds: unknown = []) {
-  try { await assertLocalSameOrigin(); return { ok: true as const, result: await importActivities(ids, confirmedIds, restoreIds) }; }
+  try { await assertStravaSameOrigin(); return { ok: true as const, result: await importActivities(ids, confirmedIds, restoreIds) }; }
   catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Import failed.", cooldownUntil: null }; }
 }
 
 export async function syncNewStravaActivitiesAction(pageInput: number) {
   try {
-    await assertLocalSameOrigin();
+    await assertStravaSameOrigin();
     const page = syncPageSchema.parse(pageInput);
     const after = Math.floor((Date.now() - 30 * 24 * 60 * 60_000) / 1000);
     const listed = await strava.activities(page, after);
@@ -134,7 +133,7 @@ export async function syncNewStravaActivitiesAction(pageInput: number) {
 
 export async function disconnectStravaAction() {
   try {
-    await assertLocalSameOrigin();
+    await assertStravaSameOrigin();
     const result = await strava.disconnect();
     revalidatePath("/integrations/strava");
     return { ok: true as const, ...result };

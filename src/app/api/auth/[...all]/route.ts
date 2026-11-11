@@ -2,6 +2,8 @@ import { toNextJsHandler } from "better-auth/next-js";
 import { assertAuthConfiguration, auth } from "@/lib/auth";
 import { authFailureStage, safeAuthErrorCode } from "@/lib/auth-diagnostics";
 
+export const runtime = "nodejs";
+
 const handlers = toNextJsHandler(auth);
 function configuredHandler(handler: (request: Request) => Promise<Response>) {
   return async (request: Request) => {

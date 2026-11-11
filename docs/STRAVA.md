@@ -1,10 +1,14 @@
-# Strava connection and activity discovery (Sprint 9A)
+# Strava connection, imports, and synchronization
+
+> **Current deployment note (2026-11-11):** Production OAuth supports the local callback and the canonical `https://fitjournal-ai.vercel.app/api/strava/callback` callback. The production callback domain must be registered in Strava and `STRAVA_REDIRECT_URI` must be set exactly per environment. The Sprint 9B Activity import and Sprint 12C durable sync migrations are part of the current eight-migration schema and have been applied to production per the deployment record. Historical “pending review” notes below are superseded by this status.
+
+> **Production policy blocker:** The current [Strava API Policy](https://www.strava.com/legal/api_policy) (effective June 1, 2026) restricts persistent Strava data storage, prohibits Strava data/derived data in AI application operation and analytics, and requires deletion after revocation/request plus prompt reflection of source deletions. This repository currently stores imports in the journal, includes them in shared Statistics, includes them in AI Coach input, and retains imported journal rows on disconnect. These behaviors need written Strava clarification/approval or a reviewed data-flow redesign before enabling production Strava. The policy also requires disclosures/privacy/deletion-request handling not yet present. This doc describes implemented local behavior; it is not evidence of production-policy compliance.
 
 ## Local configuration
 
 Copy the placeholders in `.env.example` into the ignored `.env` and fill in the Strava Client ID and Client Secret from the Strava API application settings. Keep them in `.env` only; do not paste them into chat, source control, screenshots, or logs. Set the exact callback `STRAVA_REDIRECT_URI=http://localhost:3000/api/strava/callback` and register that callback with the Strava application. Generate a 32-byte encryption key with `openssl rand -base64 32`, put it in `STRAVA_ENCRYPTION_KEY`, and back it up in a password manager or other secure offline storage. Do not prefix any value with `NEXT_PUBLIC_`.
 
-The callback is intentionally pinned to `localhost:3000`. OAuth start, callback, and Server Actions reject other Host/Origin values. This is a local single-user integration, not an authentication boundary for a public deployment.
+The callback is pinned per environment: local development uses `http://localhost:3000/api/strava/callback`; production uses `https://fitjournal-ai.vercel.app/api/strava/callback`. OAuth start and callback accept only their canonical host/origin, not request-supplied redirect targets. OAuth start and callback require the authenticated owner. Signed state is bound to the owner and current Better Auth session, expires after five minutes, is compared with the HttpOnly state cookie, and is consumed once. Production callback requires HTTPS. This does not replace the session authorization boundary.
 
 ## OAuth and token handling
 
@@ -20,7 +24,7 @@ Strava's UTC `start_date` remains intact in the response; the UI separately form
 
 Refresh is user-triggered, one API request at a time, and rate-limit response headers are used to show cooldown feedback. A 401 asks the user to reconnect; 403 indicates unavailable permission; 429 shows a cooldown using Strava's reset headers or a conservative next-15-minute fallback. No background polling or automatic retries are implemented. Activity requests use `page`/`per_page` pagination and request 20 rows per explicit page action; see [Strava's activity reference](https://developers.strava.com/docs/reference/) and [rate-limit guide](https://developers.strava.com/docs/rate-limits/).
 
-## Import and sync (Sprint 9B — migration awaiting review)
+## Import and sync (Sprint 9B)
 
 Import actions accept Strava activity IDs only. The server fetches each full activity again, verifies its returned athlete ID against the connected account, maps a conservative set of types (Run/TrailRun/VirtualRun/Treadmill, Tennis, WeightTraining/Crossfit), derives the Berlin journal date from the original UTC start instant, and persists through the existing journal Activity service. Distance uses Decimal metres-to-kilometres conversion; moving seconds are exact, elapsed seconds stay separate, and calories remain null. Other sports are reported as unsupported for manual entry.
 
@@ -28,7 +32,7 @@ Import actions accept Strava activity IDs only. The server fetches each full act
 
 Deleting an imported journal activity hides it but keeps its Strava ID as a tombstone. Later sync skips it. The user can explicitly choose **Restore deleted import**, which re-fetches and validates the same Strava record before restoring the existing journal row. Disconnecting Strava retains imported journal activities. Statistics and AI Coach read these rows through the existing journal queries; exact seconds take precedence over rounded minutes, preventing double counting.
 
-## Automatic post-login sync (Sprint 12C — migration pending review)
+## Automatic post-login sync (Sprint 12C)
 
 `STRAVA_IMPORT_START_DATE` is a strict `YYYY-MM-DD` calendar date and defaults to `2026-11-12`. The boundary is evaluated against the activity's Europe/Berlin journal date before the existing import service is called. Strava list requests also use an `after` filter at Berlin midnight (one second before because Strava's filter is exclusive), but that provider filter is only an optimization; the server-side date check is authoritative. An activity at Berlin midnight on the configured date is eligible; an activity one second before is not.
 
@@ -44,21 +48,21 @@ The implementation uses the official `@vercel/queue` push consumer configured in
 
 Each worker invocation is capped at two detailed activities (plus one page-list request), uses a 60-second function limit, and continues through queue messages rather than requiring a long-lived worker or Hobby cron. Strava documents default non-upload limits of 100 requests per 15 minutes and 1,000 per day; the consumer reads returned rate-limit headers and handles 429 cooldowns. A 30-day overlap covers ordinary delayed uploads; uploads arriving more than 30 days after the prior successful scan and whose start dates precede that overlap require an explicit full catch-up (a future enhancement could use Strava webhooks or a bounded periodic deep scan).
 
-### Sprint 12C migration review status
+### Sprint 12C migration status
 
-`prisma/migrations/20261111143000_strava_sync_jobs/migration.sql` creates only `StravaSyncState`, `StravaSyncJob` and their two enum types, foreign keys and indexes. It does not alter existing users, connections, activities, meals, weights, or imported tombstones. This migration has **not** been applied. Review the SQL before running `pnpm db:migrate`; do not run `pnpm test:db` before approval.
+`prisma/migrations/20261111143000_strava_sync_jobs/migration.sql` creates only `StravaSyncState`, `StravaSyncJob` and their two enum types, foreign keys and indexes. It does not alter existing users, connections, activities, meals, weights, or imported tombstones. This migration is included in the eight migrations reported applied to production. Never rerun a migration manually; use `pnpm db:status` only against a database whose URL has first been verified safe.
 
 ## Webhooks and deauthorization requirements
 
-This localhost-only sprint cannot receive Strava webhooks because Strava requires a publicly reachable callback URL and webhook validation handshake. Before a public/shared deployment, provide the Strava-required HTTPS callback endpoint, handle subscription validation, acknowledge event posts within two seconds, process athlete deauthorization (`authorized: false`) by deleting the connection and any retained Strava-derived data, and process visibility changes where applicable. A production privacy/retention review is also required. See [Strava's webhook guide](https://developers.strava.com/docs/webhooks/).
+The app does not implement Strava webhooks. Before beta, confirm the current API Agreement and webhook requirements; in particular, provide a publicly reachable HTTPS callback and validation handshake if required for the selected use, acknowledge event posts within two seconds, and process athlete deauthorization (`authorized: false`) and visibility/deletion changes according to the current policy. A production privacy/retention review is still required. See [Strava's webhook guide](https://developers.strava.com/docs/webhooks/).
 
 ## Database migration review status
 
-`StravaConnection` migration `prisma/migrations/20261110133000_add_strava_connection/migration.sql` has been reviewed and applied. The Sprint 9B Activity import migration below remains unapplied pending review.
+`StravaConnection`, Activity import, owner authentication, rate-limit epoch, and durable sync migrations are applied in the current local/production schema history as reported by the owner. Confirm a target database before running any migration command.
 
 ## Safe first manual test
 
-1. Keep the Sprint 9B migration unapplied until its SQL has been reviewed and approved. After approval, apply it with `pnpm db:migrate`; use `pnpm db:status` to confirm migration history. Do not reset the database.
+1. Confirm the application is pointed at the intended database before any operation. Do not apply migrations as part of this manual OAuth test.
 2. Start the app at `http://localhost:3000` and open `/integrations/strava`. If already connected, keep that connection; otherwise connect and approve only the requested `activity:read` scope.
 3. Choose **Refresh activities** once and select one supported activity that is not marked as imported. Choose **Import activity**, review the confirmation, and approve.
 4. Confirm the card reports Imported. Open the activity's Berlin-local journal date and verify its Strava label, moving time, distance, and pace. Open `/statistics` and confirm the run contributes once to totals. The AI Coach will include it in a later explicitly requested analysis; no AI call is part of this test.

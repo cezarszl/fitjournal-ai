@@ -19,7 +19,7 @@ const connectionMessageKeys = {
   "invalid-state": "The connection request expired or was already used. Start again.",
   "missing-code": "Strava did not return an authorization code.",
   "missing-scope": "The activity:read permission was not granted. Reconnect and approve it to browse activities.",
-  "connection-failed": "Strava connection could not be completed. Check local configuration and try again.",
+  "connection-failed": "Strava connection could not be completed. Check the configured redirect and try again.",
 } satisfies Record<string, CopyKey>;
 
 export default async function StravaPage({ searchParams }: { searchParams: Promise<{ connection?: string }> }) {
@@ -42,7 +42,7 @@ export default async function StravaPage({ searchParams }: { searchParams: Promi
     </CardContent></Card> : <Card className="rounded-2xl shadow-sm"><CardContent className="space-y-4 p-4 sm:p-5">
       <SectionHeader title={t("Connect your Strava account")} description={t("FitJournal requests only activity:read, which covers Everyone and Followers activities. activity:read_all is required for Only You/private activities and is not requested in this sprint.")} />
       <form method="post" action="/api/strava/connect"><Button className="min-h-11 w-full sm:w-auto"><Link2 aria-hidden="true" />{t("Connect Strava account")}</Button></form>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><Activity aria-hidden="true" className="size-4 shrink-0" />{t("OAuth is restricted to this local app at http://localhost:3000.")}</p>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><Activity aria-hidden="true" className="size-4 shrink-0" />{t("OAuth uses the configured canonical FitJournal origin for this environment.")}</p>
     </CardContent></Card>}
     <StravaBrowser connected={status.connected} startDate={getStravaImportStartDate()} reviewDuplicateIds={latestSync?.possibleDuplicateIds.slice(0, 20) ?? []} />
   </main>;

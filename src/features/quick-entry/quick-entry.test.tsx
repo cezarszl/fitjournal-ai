@@ -15,7 +15,7 @@ const renderLocale = (ui: React.ReactNode, locale: "en" | "pl" = "en") => render
 const renderEn = (ui: React.ReactNode) => renderLocale(ui, "en");
 
 describe("quick-entry review UI", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.resetAllMocks());
   afterEach(cleanup);
   it("shows AI-estimated nutrition as editable and updates decimal-safe meal totals", async () => {
     const user = userEvent.setup();
@@ -101,6 +101,7 @@ describe("quick-entry review UI", () => {
     await user.type(input, "Ate rice and ran 5 km");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
     expect(await screen.findByText("Review draft")).toBeTruthy();
+    await waitFor(() => expect(input.hasAttribute("disabled")).toBe(false));
     await user.clear(input);
     await user.type(input, "Tennis for an hour");
     await user.click(screen.getByRole("button", { name: "Analyze" }));

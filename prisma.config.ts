@@ -8,6 +8,8 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // Neon runtime traffic stays pooled on DATABASE_URL. Prisma CLI/migrations
+    // use the injected direct URL when present, with local development fallback.
+    url: process.env.DATABASE_URL_UNPOOLED ? env("DATABASE_URL_UNPOOLED") : env("DATABASE_URL"),
   },
 });

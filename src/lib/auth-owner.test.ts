@@ -23,7 +23,7 @@ describe("authenticated owner resolution", () => {
   });
 
   it("maps the validated session identity to the domain User without accepting a client id", async () => {
-    mocks.getSession.mockResolvedValue({ user: { id: "auth-owner-id" } });
+    mocks.getSession.mockResolvedValue({ user: { id: "auth-owner-id" }, session: { id: "auth-session-id" } });
     mocks.findFirst.mockResolvedValue({ id: "journal-owner-id", timeZone: "Europe/Berlin" });
     await expect(getAuthenticatedOwner()).resolves.toEqual({ id: "journal-owner-id", timeZone: "Europe/Berlin" });
     expect(mocks.findFirst).toHaveBeenCalledWith({ where: { authIdentity: { id: "auth-owner-id" } }, select: { id: true, timeZone: true } });
@@ -31,6 +31,7 @@ describe("authenticated owner resolution", () => {
 
   it("fails closed for an unauthenticated production request", async () => {
     vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FITJOURNAL_DEV_AUTH_BYPASS", "true");
     mocks.getSession.mockResolvedValue(null);
     await expect(getAuthenticatedOwner()).resolves.toBeNull();
     expect(mocks.findUnique).not.toHaveBeenCalled();
@@ -38,7 +39,7 @@ describe("authenticated owner resolution", () => {
   });
 
   it("re-checks the resolved owner using the service database client", async () => {
-    mocks.getSession.mockResolvedValue({ user: { id: "auth-owner-id" } });
+    mocks.getSession.mockResolvedValue({ user: { id: "auth-owner-id" }, session: { id: "auth-session-id" } });
     mocks.findFirst.mockResolvedValue({ id: "journal-owner-id", timeZone: "Europe/Berlin" });
     const serviceDb = { user: { findUnique: vi.fn().mockResolvedValue({ id: "journal-owner-id", timeZone: "Europe/Berlin" }) } };
     await expect(resolveAuthenticatedOwner(serviceDb as never)).resolves.toEqual({ id: "journal-owner-id", timeZone: "Europe/Berlin" });

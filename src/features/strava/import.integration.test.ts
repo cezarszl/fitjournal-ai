@@ -38,10 +38,12 @@ describe("Strava import persistence on isolated test database", () => {
   });
 
   it("detects likely manual duplicates and requires explicit confirmation", async () => {
+    const confirmedExternalActivityId = `${externalActivityId.slice(0, 15)}${externalActivityId.endsWith("8") ? "9" : "8"}`;
     const manual = await journal.createActivity({ date: draft.date, type: "RUN", startedAt: draft.startedAt, durationMinutes: 30, distanceKm: "5.25" });
     expect(manual.ok).toBe(true);
     expect(await journal.findPossibleManualDuplicate(draft)).toMatchObject({ ok: true, value: { id: manual.ok ? manual.value.id : "" } });
-    expect(await journal.importStravaActivity({ ...draft, externalActivityId: `${externalActivityId.slice(0, 15)}8` })).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
-    expect(await journal.importStravaActivity({ ...draft, externalActivityId: `${externalActivityId.slice(0, 15)}8`, confirmPossibleDuplicate: true })).toMatchObject({ ok: true, value: { source: "STRAVA" } });
+    expect(await journal.importStravaActivity({ ...draft, externalActivityId: confirmedExternalActivityId })).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const confirmed = await journal.importStravaActivity({ ...draft, externalActivityId: confirmedExternalActivityId, confirmPossibleDuplicate: true });
+    expect(confirmed, confirmed.ok ? undefined : JSON.stringify(confirmed.error)).toMatchObject({ ok: true, value: { source: "STRAVA" } });
   });
 });
