@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { LOCAL_USER_ID } from "@/lib/db/local-user";
 import { decryptToken, encryptToken } from "./crypto";
-import { fetchAthleteActivities, fetchAthleteActivity, refreshAccessToken, type RateLimitInfo, type StravaFetch, type TokenResponse } from "./http";
+import { fetchAthleteActivities, fetchAthleteActivityWithRate, refreshAccessToken, type RateLimitInfo, type StravaFetch, type TokenResponse } from "./http";
 import { getStravaConfig } from "./config";
 import { toActivityView } from "./format";
 import { mapStravaType } from "./import-mapping";
@@ -10,9 +10,18 @@ import { getAuthenticatedOwner } from "@/lib/auth-owner";
 
 export type ConnectionStatus = { connected: boolean; athleteId?: string; scopes?: string[]; expiresAt?: string };
 
-export function createStravaService(db: typeof prisma, fetcher: StravaFetch = fetch) {
+export function createStravaService(
+  db: typeof prisma,
+  fetcher: StravaFetch = fetch,
+  resolveOwner?: () => Promise<{ id: string; timeZone: string } | null>,
+) {
   const config = () => getStravaConfig();
   async function ownerId() {
+    if (resolveOwner) {
+      const owner = await resolveOwner();
+      if (!owner) throw new Error("Unauthorized");
+      return owner.id;
+    }
     if (process.env.NODE_ENV !== "production" && process.env.FITJOURNAL_DEV_AUTH_BYPASS !== "false") return LOCAL_USER_ID;
     const owner = await getAuthenticatedOwner();
     if (!owner) throw new Error("Unauthorized");
@@ -34,6 +43,12 @@ export function createStravaService(db: typeof prisma, fetcher: StravaFetch = fe
       } });
       return { access: rotated.access_token, athleteId: row.athleteId };
     }, { timeout: 20_000 });
+  }
+  async function activityDetailWithRate(activityId: string) {
+    const token = await validAccessToken();
+    const result = await fetchAthleteActivityWithRate(token.access, activityId, fetcher);
+    if (String(result.activity.athlete.id) !== token.athleteId) throw new Error("This activity does not belong to the connected Strava athlete.");
+    return result;
   }
   return {
     async status(): Promise<ConnectionStatus> {
@@ -68,9 +83,9 @@ export function createStravaService(db: typeof prisma, fetcher: StravaFetch = fe
       await db.stravaConnection.deleteMany({ where: { userId } });
       return { disconnected: true, remoteRevoked };
     },
-    async activities(page: number, afterEpochSeconds?: number): Promise<{ activities: ReturnType<typeof toActivityView>[]; rateLimit: RateLimitInfo }> {
+    async activities(page: number, afterEpochSeconds?: number, beforeEpochSeconds?: number): Promise<{ activities: ReturnType<typeof toActivityView>[]; rateLimit: RateLimitInfo }> {
       const token = await validAccessToken();
-      const result = await fetchAthleteActivities(token.access, page, fetcher, afterEpochSeconds);
+      const result = await fetchAthleteActivities(token.access, page, fetcher, afterEpochSeconds, beforeEpochSeconds);
       const userId = await ownerId();
       const ids = result.activities.map((activity) => String(activity.id));
       const imported = ids.length ? await db.activity.findMany({ where: { userId, externalActivityId: { in: ids } }, select: { externalActivityId: true, deletedAt: true } }) : [];
@@ -81,10 +96,8 @@ export function createStravaService(db: typeof prisma, fetcher: StravaFetch = fe
       }), rateLimit: result.rateLimit };
     },
     async activityDetail(activityId: string) {
-      const token = await validAccessToken();
-      const activity = await fetchAthleteActivity(token.access, activityId, fetcher);
-      if (String(activity.athlete.id) !== token.athleteId) throw new Error("This activity does not belong to the connected Strava athlete.");
-      return activity;
+      return (await activityDetailWithRate(activityId)).activity;
     },
+    activityDetailWithRate,
   };
 }

@@ -19,6 +19,20 @@ enum ActivitySource {
   STRAVA
 }
 
+enum StravaSyncStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL_FAILED
+  FAILED
+  RECONNECT_REQUIRED
+}
+
+enum StravaSyncTrigger {
+  LOGIN
+  MANUAL
+}
+
 enum FoodReferenceUnit {
   G
   ML
@@ -41,6 +55,8 @@ model User {
   stravaConnection StravaConnection?
   activities       Activity[]
   authIdentity     AuthUser?
+  stravaSyncState  StravaSyncState?
+  stravaSyncJobs   StravaSyncJob[]
 }
 
 // Better Auth identity remains separate from the long-lived journal owner row.
@@ -125,6 +141,53 @@ model StravaConnection {
   user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([athleteId])
+}
+
+// Durable cursor shared by login-triggered sweeps. A new sweep always starts
+// at the configured tracking boundary so late-uploaded activities are found.
+model StravaSyncState {
+  userId              String   @id
+  lastSuccessfulAt    DateTime? @db.Timestamptz(3)
+  lastCompletedThrough DateTime? @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StravaSyncJob {
+  id                 String           @id @default(cuid())
+  userId             String
+  trigger            StravaSyncTrigger
+  status             StravaSyncStatus @default(QUEUED)
+  scanAfter          DateTime          @db.Timestamptz(3)
+  scanUntil          DateTime          @db.Timestamptz(3)
+  cursorPage         Int              @default(1)
+  cursorIndex        Int              @default(0)
+  pageLoaded         Boolean          @default(false)
+  pageActivityIds    String[]         @default([])
+  enqueueSequence    Int              @default(0)
+  queuePublishedAt   DateTime?        @db.Timestamptz(3)
+  attemptCount       Int              @default(0)
+  retryAt            DateTime?         @db.Timestamptz(3)
+  leaseUntil         DateTime?         @db.Timestamptz(3)
+  importedCount      Int              @default(0)
+  alreadyImportedCount Int            @default(0)
+  tombstonedCount    Int              @default(0)
+  beforeStartCount   Int              @default(0)
+  unsupportedCount   Int              @default(0)
+  possibleDuplicateCount Int          @default(0)
+  possibleDuplicateIds String[]       @default([])
+  failedCount        Int              @default(0)
+  lastErrorCode      String?
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+  startedAt          DateTime?         @db.Timestamptz(3)
+  finishedAt         DateTime?         @db.Timestamptz(3)
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, retryAt])
+  @@index([status, leaseUntil])
 }
 
 model FoodProduct {

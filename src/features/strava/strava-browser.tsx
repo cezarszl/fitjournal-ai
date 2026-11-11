@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { disconnectStravaAction, importSelectedStravaActivitiesAction, loadStravaActivitiesAction, syncNewStravaActivitiesAction } from "./actions";
+import { disconnectStravaAction, importSelectedStravaActivitiesAction, loadStravaActivitiesAction, loadStravaDuplicateCandidatesAction, syncNewStravaActivitiesAction } from "./actions";
+import { requestStravaSyncAction } from "./sync-actions";
 import type { StravaActivityView } from "./format";
 import { useLocale } from "next-intl";
 import { copyText, formatDate } from "@/i18n/shared";
@@ -32,7 +33,7 @@ function localizedStravaMessage(message: string, locale: Locale) {
   return unsupported ? copyText(locale, "Unsupported Strava sport: {type}", { type: unsupported[1] }) : copyText(locale, message);
 }
 
-export function StravaBrowser({ connected }: { connected: boolean }) {
+export function StravaBrowser({ connected, startDate, reviewDuplicateIds }: { connected: boolean; startDate: string; reviewDuplicateIds: string[] }) {
   const locale = useLocale() as Locale; const t = useCopy();
   const router = useRouter();
   const [activities, setActivities] = useState<StravaActivityView[]>([]); const [page, setPage] = useState(0);
@@ -88,6 +89,33 @@ export function StravaBrowser({ connected }: { connected: boolean }) {
     });
   }
 
+  function catchUp() {
+    const startLabel = formatDate(startDate, locale);
+    if (!window.confirm(copyText(locale, "This explicit action scans supported activities from {date} onward. Existing imports and deleted items are protected; possible manual duplicates are skipped for review.", { date: startLabel }))) return;
+    setFeedback({}); setNotice("");
+    startTransition(async () => {
+      const outcome = await requestStravaSyncAction();
+      if (outcome.state === "disconnected") { setFeedback({ error: t("Connect Strava before importing activities.") }); return; }
+      if (outcome.state === "before-start") { setNotice(copyText(locale, "Tracking starts on {date} (Europe/Berlin).", { date: startLabel })); return; }
+      setNotice("dispatchError" in outcome && outcome.dispatchError ? t("Strava sync could not be queued. Your login still succeeded; retry from Strava.") : t("Strava sync queued"));
+      router.refresh();
+    });
+  }
+
+  function reviewDuplicates() {
+    if (!reviewDuplicateIds.length || busy) return;
+    setFeedback({}); setNotice("");
+    startTransition(async () => {
+      const response = await loadStravaDuplicateCandidatesAction(reviewDuplicateIds.slice(0, 20));
+      if (!response.ok) { setFeedback({ error: copyText(locale, response.error, { count: reviewDuplicateIds.length }) }); return; }
+      setActivities(response.activities); setSelected([]); setPage(0);
+      setPossibleDuplicateIds(response.activities.map((activity) => activity.id));
+      if (response.cooldownUntil) setFeedback({ cooldownUntil: response.cooldownUntil });
+      setNotice(copyText(locale, "Loaded {count} possible duplicate activities for review.", { count: response.activities.length }));
+      if (response.failed.length) setFeedback({ error: copyText(locale, "Could not load {count} possible duplicate activities.", { count: response.failed.length }), cooldownUntil: response.cooldownUntil });
+    });
+  }
+
   function disconnect() {
     if (!window.confirm(t("Disconnect Strava and remove its locally stored credentials? Imported journal activities will remain."))) return;
     startTransition(async () => {
@@ -107,6 +135,8 @@ export function StravaBrowser({ connected }: { connected: boolean }) {
         <Button type="button" className="min-h-11" onClick={() => refresh(1)} disabled={busy}>{busy ? t("Working…") : <><RefreshCw aria-hidden="true" />{t("Refresh activities")}</>}</Button>
         {activities.length > 0 && <Button type="button" variant="outline" className="min-h-11" onClick={() => refresh(page + 1)} disabled={busy || activities.length < 20 || page >= 100}>{t("Next discovery page")}</Button>}
         <Button type="button" variant="outline" className="min-h-11" onClick={() => sync(1)} disabled={busy}>{t("Sync new activities · last 30 days")}</Button>
+        <Button type="button" variant="outline" className="min-h-11" onClick={catchUp} disabled={busy}><RefreshCw aria-hidden="true" />{t("Run catch-up sync")}</Button>
+        {reviewDuplicateIds.length > 0 && <Button type="button" variant="outline" className="min-h-11" onClick={reviewDuplicates} disabled={busy}>{t("Review {count} possible duplicates from automatic sync", { count: reviewDuplicateIds.length })}</Button>}
         {syncPage > 0 && <Button type="button" variant="outline" className="min-h-11" onClick={() => sync(syncPage + 1)} disabled={busy || syncPage >= 3}>{t("Sync next 30-day page")}</Button>}
         <Button type="button" variant="outline" className="min-h-11 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={disconnect} disabled={busy}>{busy ? t("Working…") : <><Unplug aria-hidden="true" />{t("Disconnect Strava")}</>}</Button>
       </div>

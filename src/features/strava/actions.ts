@@ -8,7 +8,8 @@ import { StravaApiError } from "./http";
 import { strava } from "./server";
 import { journal } from "@/features/journal/server";
 import { localTimeZone } from "@/features/journal/local-time-zone";
-import { mapStravaActivity } from "./import-mapping";
+import { mapStravaActivity, mapStravaType } from "./import-mapping";
+import { toActivityView } from "./format";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth-owner";
 
@@ -28,6 +29,36 @@ export async function loadStravaActivitiesAction(pageInput: number) {
   } catch (error) {
     if (error instanceof StravaApiError) return { ok: false as const, error: error.message, status: error.status, cooldownUntil: error.rateLimit.cooldownUntil };
     return { ok: false as const, error: error instanceof Error ? error.message : "Could not load Strava activities." };
+  }
+}
+
+export async function loadStravaDuplicateCandidatesAction(idsInput: unknown) {
+  try {
+    await assertLocalSameOrigin();
+    const ids = z.array(z.string().regex(/^\d{1,16}$/)).min(1).max(20).parse(idsInput);
+    const states = await journal.getStravaImportStates(ids);
+    if (!states.ok) throw new Error(states.error.message);
+    const timeZone = await localTimeZone();
+    const activities = [] as ReturnType<typeof toActivityView>[];
+    const failed: { id: string; message: string }[] = [];
+    let cooldownUntil: string | null = null;
+    for (const id of ids) {
+      if (states.value[id]) continue;
+      try {
+        const detail = await strava.activityDetail(id);
+        const view = toActivityView(detail, timeZone);
+        const supportedType = mapStravaType(detail);
+        activities.push({ ...view, supportedType, importStatus: supportedType ? "NEW" : "UNSUPPORTED", possibleDuplicate: true });
+      } catch (error) {
+        if (error instanceof StravaApiError && error.rateLimit.cooldownUntil) cooldownUntil = error.rateLimit.cooldownUntil;
+        failed.push({ id, message: error instanceof Error ? error.message : "Could not load this Strava activity." });
+        if (cooldownUntil) break;
+      }
+    }
+    return { ok: true as const, activities, failed, cooldownUntil };
+  } catch (error) {
+    if (error instanceof StravaApiError) return { ok: false as const, error: error.message, cooldownUntil: error.rateLimit.cooldownUntil };
+    return { ok: false as const, error: error instanceof Error ? error.message : "Could not load possible duplicates.", cooldownUntil: null };
   }
 }
 

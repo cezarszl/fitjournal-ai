@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getOwner: vi.fn(), redirect: vi.fn((url: string) => { throw new Error(`REDIRECT:${url}`); }) }));
 vi.mock("@/lib/auth-owner", () => ({ getAuthenticatedOwner: mocks.getOwner }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("@/lib/db/prisma", () => ({ prisma: { stravaSyncJob: { findFirst: vi.fn().mockResolvedValue(null) } } }));
 
 import AuthenticatedLayout from "./layout";
 

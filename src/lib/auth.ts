@@ -2,10 +2,13 @@ import "server-only";
 
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { hashOwnerPassword, ownerPasswordPolicy, verifyOwnerPassword } from "@/lib/password";
 import { authFailureStage, safeAuthErrorCode } from "@/lib/auth-diagnostics";
+import { requestStravaSync } from "@/features/strava/sync-jobs";
+import { isSuccessfulEmailLogin } from "@/features/strava/login-trigger";
 
 const production = process.env.NODE_ENV === "production";
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
@@ -125,6 +128,22 @@ export function createAuth(database: PrismaClient) {
       "/sign-in/email": { window: 15 * 60, max: 5 },
       "/api/auth/sign-in/email": { window: 15 * 60, max: 5 },
     },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const newSession = ctx.context.newSession;
+      if (!newSession || !isSuccessfulEmailLogin(ctx.path, newSession)) return;
+      const authUserId = newSession.user.id;
+      try {
+        const owner = await database.authUser.findUnique({ where: { id: authUserId }, select: { domainUserId: true, singletonKey: true } });
+        if (!owner || owner.singletonKey !== "owner") return;
+        const scheduled = await requestStravaSync(database, owner.domainUserId, "LOGIN");
+        if ("dispatchError" in scheduled && scheduled.dispatchError) console.warn("[strava-sync] stage=queue_dispatch_unavailable");
+      } catch {
+        // Login and app access must work even when Strava or the queue is unavailable.
+        console.warn("[strava-sync] stage=login_schedule_failed");
+      }
+    }),
   },
   advanced: {
     useSecureCookies: production,

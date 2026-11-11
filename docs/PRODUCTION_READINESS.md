@@ -233,13 +233,15 @@ No UI redesign was performed. Existing journal, charts, goals, food products/tem
 
 ### Sprint 12C — Durable automatic Strava sync
 
+**Implementation status:** code and an additive migration proposal have been prepared. The migration remains unapplied pending owner review. The implementation uses the Better Auth successful email sign-in hook, PostgreSQL job/cursor rows and the official Vercel Queues SDK; see `docs/STRAVA.md` for operational behavior and current Beta caveats.
+
 1. Review additive `StravaSyncJob`/`StravaSyncState` schema and migration SQL before applying; retain current `Activity` model and unique external ID constraint.
 2. Add strict `STRAVA_IMPORT_START_DATE` parsing and DST-aware Berlin day-boundary helper. Test 2026-11-12 boundary and events around Berlin midnight/DST. Reject every automatic candidate whose Berlin-local date is earlier.
 3. Extract a server-side import operation reusable by manual actions and background workers. Re-fetch activity details, verify athlete ownership, map only supported types, skip tombstones and unsupported sports, and put ambiguous manual duplicates into review without import.
-4. Add unique login-event job creation triggered only after a new successful auth session. Persist outbox state and publish durable queue messages; choose Vercel Queues only after accepting its beta and confirming plan access, otherwise select an external queue.
-5. Implement bounded page chunks, fixed upper bounds, overlap clamped to start-date boundary, resumable cursors, per-owner lease/lock, transactional cursor advancement, safe retry/backoff, and Strava cooldown persistence. Ensure a missing/revoked Strava connection never affects login.
+4. Add coalesced job creation triggered only after a new successful auth session. Persist the job/cursor before publishing durable queue messages; queue dispatch failure must not fail login. Vercel Queues is the selected mechanism for this implementation, subject to accepting its current Beta status and configuring Vercel project credentials.
+5. Implement bounded page chunks, a 30-day delayed-upload overlap clamped to the tracking boundary, resumable cursors, owner-level lock/lease, per-activity idempotency, retry/backoff and rate-limit cooldowns. Missing/revoked Strava access never blocks login.
 6. Add progress/result reporting on the next dashboard load plus a manual sync button. Keep manual duplicate confirmation and tombstone restore explicit. Never automatically import older history or restore deleted items.
-7. Test queue duplicate delivery, concurrent logins, worker timeout/resume, partial pages, 401/403/429, token refresh rotation, delayed upload overlap, manual duplicates, tombstones, unsupported sport, and imported activity inclusion in Statistics/AI Coach exactly once. Mock all Strava HTTP.
+7. Test queue duplicate delivery, concurrent logins, worker timeout/resume, partial pages, 401/403/429, token refresh rotation, delayed upload overlap, manual duplicates, tombstones, unsupported sport, and imported activity inclusion in Statistics/AI Coach exactly once. Mock all Strava HTTP. Do not apply the migration or run `pnpm test:db` until the SQL is reviewed and approved.
 
 ### Sprint 12D — Fresh production deployment and private beta
 

@@ -1,0 +1,10 @@
+{
+  "functions": {
+    "src/app/api/queues/strava-sync/route.ts": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "fitjournal-strava-sync" }
+      ]
+    }
+  }
+}

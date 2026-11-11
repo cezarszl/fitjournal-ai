@@ -7,6 +7,9 @@ import { PageHeader, SectionHeader } from "@/components/dashboard/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Activity, CircleCheck, Link2, ShieldCheck } from "lucide-react";
+import { getStravaImportStartDate } from "@/features/strava/import-window";
+import { prisma } from "@/lib/db/prisma";
+import { requireOwner } from "@/lib/auth-owner";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +24,11 @@ const connectionMessageKeys = {
 
 export default async function StravaPage({ searchParams }: { searchParams: Promise<{ connection?: string }> }) {
   const query = await searchParams;
-  const [status, localeValue] = await Promise.all([strava.status(), getLocale()]);
+  const owner = await requireOwner();
+  const [status, localeValue, latestSync] = await Promise.all([
+    strava.status(), getLocale(),
+    prisma.stravaSyncJob.findFirst({ where: { userId: owner.id }, orderBy: { createdAt: "desc" }, select: { possibleDuplicateIds: true } }),
+  ]);
   const locale = parseLocale(localeValue); const t = (key: Parameters<typeof copyFor>[1], values?: Parameters<typeof copyFor>[2]) => copyFor(locale, key, values);
   const pageMessageKey = query.connection ? connectionMessageKeys[query.connection as keyof typeof connectionMessageKeys] : undefined;
   const pageMessage = pageMessageKey ? t(pageMessageKey) : undefined;
@@ -37,6 +44,6 @@ export default async function StravaPage({ searchParams }: { searchParams: Promi
       <form method="post" action="/api/strava/connect"><Button className="min-h-11 w-full sm:w-auto"><Link2 aria-hidden="true" />{t("Connect Strava account")}</Button></form>
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><Activity aria-hidden="true" className="size-4 shrink-0" />{t("OAuth is restricted to this local app at http://localhost:3000.")}</p>
     </CardContent></Card>}
-    <StravaBrowser connected={status.connected} />
+    <StravaBrowser connected={status.connected} startDate={getStravaImportStartDate()} reviewDuplicateIds={latestSync?.possibleDuplicateIds.slice(0, 20) ?? []} />
   </main>;
 }
