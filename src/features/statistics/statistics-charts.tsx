@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/dashboard/empty-state";
 import type { StatisticsDashboardData } from "./aggregate";
 import { useCopy } from "@/i18n/copy";
 
-const localeTag = (locale: string) => locale === "pl" ? "pl-PL" : "en-GB";
+const localeTag = (locale: string) => locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB";
 const dayDate = (value: string | number) => {
   const text = String(value).slice(0, 10);
   return new Date(`${text}T12:00:00.000Z`);

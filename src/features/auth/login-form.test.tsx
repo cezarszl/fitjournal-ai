@@ -16,14 +16,15 @@ describe("owner login form", () => {
   it.each([
     ["en", "Welcome back", "Password", "Email or password is incorrect. Try again."],
     ["pl", "Witaj ponownie", "Hasło", "Nieprawidłowy adres e-mail lub hasło. Spróbuj ponownie."],
+    ["de", "Willkommen zurück", "Passwort", "E-Mail-Adresse oder Passwort ist falsch. Bitte versuche es erneut."],
   ] as const)("renders localized fields and generic credential errors (%s)", async (locale, heading, passwordLabel, genericError) => {
     mocks.signInEmail.mockResolvedValue({ error: { message: "email exists" } });
     render(<NextIntlClientProvider locale={locale} messages={{}}><LocaleProvider locale={locale}><LoginForm /></LocaleProvider></NextIntlClientProvider>);
     expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     expect(screen.getByLabelText(passwordLabel)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(locale === "pl" ? "Adres e-mail" : "Email"), { target: { value: "owner@example.test" } });
+    fireEvent.change(screen.getByLabelText(locale === "pl" ? "Adres e-mail" : locale === "de" ? "E-Mail" : "Email"), { target: { value: "owner@example.test" } });
     fireEvent.change(screen.getByLabelText(passwordLabel), { target: { value: "not-the-password" } });
-    fireEvent.click(screen.getByRole("button", { name: locale === "pl" ? "Zaloguj się" : "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: locale === "pl" ? "Zaloguj się" : locale === "de" ? "Anmelden" : "Sign in" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(genericError));
     expect(mocks.replace).not.toHaveBeenCalled();
   });

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
+import { useContext, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,12 @@ import type { FoodProductView, MealTemplateView } from "./service";
 import { createFoodProductAction, createMealTemplateAction, deleteFoodProductAction, deleteMealTemplateAction, updateFoodProductAction, updateMealTemplateAction } from "./actions";
 import { calculateProductNutrition } from "@/lib/nutrition/product-calculator";
 import { useCopy } from "@/i18n/copy";
+import type { ValidationIssue } from "@/lib/validation/issue";
 import { Search, ShoppingBasket, Utensils } from "lucide-react";
 import { SectionHeader } from "@/components/dashboard/page-header";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { normalizeDecimalInput } from "@/lib/validation/decimal-input";
+import { LocaleContext } from "@/i18n/copy";
 
 type ProductDraft = { name: string; brand: string; referenceQuantity: string; referenceUnit: "G" | "ML"; calories: string; proteinG: string; carbsG: string; fatG: string; nutritionSource: "USER_LABEL" | "ESTIMATE" };
 type TemplateItem = MealTemplateView["items"][number];
@@ -25,17 +28,18 @@ const nutritionLabels = { calories: "Calories · kcal", proteinG: "Protein · g"
 
 export function FoodLibrary({ products, templates }: { products: FoodProductView[]; templates: MealTemplateView[] }) {
   const t = useCopy();
+  const locale = useContext(LocaleContext);
   const router = useRouter(); const [search, setSearch] = useState(""); const [editingProduct, setEditingProduct] = useState<FoodProductView | "new" | null>(null); const [editingTemplate, setEditingTemplate] = useState<MealTemplateView | "new" | null>(null); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [pending, startTransition] = useTransition();
   const filtered = useMemo(() => { const q = search.trim().toLocaleLowerCase(); return q ? products.filter((p) => `${p.name} ${p.brand ?? ""}`.toLocaleLowerCase().includes(q)) : products; }, [products, search]);
-  const finish = (result: { ok: boolean; error?: { message: string; issues?: { path: string; message: string }[] } }, success: string) => { if (!result.ok) { const details = result.error?.issues?.length ? t("Check the product details and nutrition values.") : ""; setError([t((result.error?.message ?? "Could not save changes.") as never), details].filter(Boolean).join(" ")); return false; } setError(""); setNotice(success); router.refresh(); return true; };
-  function saveProduct(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const values = Object.fromEntries(form.entries()); const payload = { ...values, brand: String(values.brand || "").trim() || null, referenceUnit: values.referenceUnit, nutritionSource: values.nutritionSource }; setError(""); startTransition(async () => { try { const result = editingProduct && editingProduct !== "new" ? await updateFoodProductAction({ id: editingProduct.id, ...payload }) : await createFoodProductAction(payload); if (finish(result, t("Food product saved."))) setEditingProduct(null); } catch { setError(t("Food product could not be saved.")); } }); }
-  function saveTemplate(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const payload = { name: String(form.get("templateName")), description: String(form.get("templateDescription") || "").trim() || null, items: templateDraft.items }; setError(""); startTransition(async () => { try { const result = editingTemplate && editingTemplate !== "new" ? await updateMealTemplateAction({ id: editingTemplate.id, ...payload }) : await createMealTemplateAction(payload); if (finish(result, t("Saved meal updated."))) setEditingTemplate(null); } catch { setError(t("Saved meal could not be saved.")); } }); }
+  const finish = (result: { ok: boolean; error?: { message: string; issues?: ValidationIssue[] } }, success: string) => { if (!result.ok) { const details = result.error?.issues?.length ? t("Check the product details and nutrition values.") : ""; setError([details || t("Could not save changes.")].filter(Boolean).join(" ")); return false; } setError(""); setNotice(success); router.refresh(); return true; };
+  function saveProduct(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const values = Object.fromEntries(form.entries()); const payload = { ...values, referenceQuantity: normalizeDecimalInput(String(values.referenceQuantity ?? ""), locale), calories: normalizeDecimalInput(String(values.calories ?? ""), locale), proteinG: normalizeDecimalInput(String(values.proteinG ?? ""), locale), carbsG: normalizeDecimalInput(String(values.carbsG ?? ""), locale), fatG: normalizeDecimalInput(String(values.fatG ?? ""), locale), brand: String(values.brand || "").trim() || null, referenceUnit: values.referenceUnit, nutritionSource: values.nutritionSource }; setError(""); startTransition(async () => { try { const result = editingProduct && editingProduct !== "new" ? await updateFoodProductAction({ id: editingProduct.id, ...payload }) : await createFoodProductAction(payload); if (finish(result, t("Food product saved."))) setEditingProduct(null); } catch { setError(t("Food product could not be saved.")); } }); }
+  function saveTemplate(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); const form = new FormData(event.currentTarget); const payload = { name: String(form.get("templateName")), description: String(form.get("templateDescription") || "").trim() || null, items: templateDraft.items.map((item) => ({ ...item, quantity: normalizeDecimalInput(item.quantity, locale), calories: normalizeDecimalInput(item.calories, locale), proteinG: normalizeDecimalInput(item.proteinG, locale), carbsG: normalizeDecimalInput(item.carbsG, locale), fatG: normalizeDecimalInput(item.fatG, locale) })) }; setError(""); startTransition(async () => { try { const result = editingTemplate && editingTemplate !== "new" ? await updateMealTemplateAction({ id: editingTemplate.id, ...payload }) : await createMealTemplateAction(payload); if (finish(result, t("Saved meal updated."))) setEditingTemplate(null); } catch { setError(t("Saved meal could not be saved.")); } }); }
   function updateTemplateItem(index: number, field: keyof TemplateDraft["items"][number], value: string) { setTemplateDraft((draft) => ({ ...draft, items: draft.items.map((item, i) => {
     if (i !== index) return item;
     const next = { ...item, [field]: value };
     if (field === "quantity" || field === "unit") {
       const product = item.foodProductId ? products.find((entry) => entry.id === item.foodProductId) : undefined;
-      const calculation = product ? calculateProductNutrition(product, next.quantity, next.unit) : null;
+      const calculation = product ? calculateProductNutrition(product, normalizeDecimalInput(next.quantity, locale), next.unit) : null;
       if (calculation?.ok) return { ...next, ...calculation.value };
       return { ...next, calories: "", proteinG: "", carbsG: "", fatG: "" };
     }

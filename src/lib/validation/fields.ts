@@ -11,8 +11,14 @@ function decimalString(integerDigits: number, decimalDigits: number, positive = 
 
   return z
     .string()
-    .regex(pattern, `Use a decimal string with up to ${decimalDigits} decimal places`)
-    .refine((value) => !positive || /[1-9]/.test(value), "Must be greater than zero");
+    .refine((value) => pattern.test(value), {
+      message: `Use a decimal string with up to ${decimalDigits} decimal places`,
+      params: { validationCode: `decimal_precision_${decimalDigits}`, precision: decimalDigits },
+    })
+    .refine((value) => !positive || /[1-9]/.test(value), {
+      message: "Must be greater than zero",
+      params: { validationCode: "positive" },
+    });
 }
 
 export const quantitySchema = decimalString(7, 3, true); // DECIMAL(10,3)

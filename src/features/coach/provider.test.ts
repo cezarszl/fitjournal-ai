@@ -6,7 +6,7 @@ import { createCoachFeedback } from "./provider";
 describe("coach mock provider", () => {
   const previous = process.env.AI_PROVIDER;
   afterEach(() => { if (previous === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = previous; });
-  it.each(["en", "pl"] as const)("returns schema-valid %s feedback without a live provider", async (language) => {
+  it.each(["en", "pl", "de"] as const)("returns schema-valid %s feedback without a live provider", async (language) => {
     process.env.AI_PROVIDER = "mock";
     const feedback = await createCoachFeedback({ foodRecorded: false }, language, "daily");
     expect(coachFeedbackSchema.safeParse(feedback).success).toBe(true);
@@ -15,5 +15,6 @@ describe("coach mock provider", () => {
   it("rejects malformed feedback and stays deterministic", () => {
     expect(coachFeedbackSchema.safeParse({ summary: "ok", unexpected: true }).success).toBe(false);
     expect(mockCoachFeedback({ foodRecorded: false }, "en")).toEqual(mockCoachFeedback({ foodRecorded: false }, "en"));
+    expect(mockCoachFeedback({ foodRecorded: false }, "de").summary).toContain("Beispielauswertung");
   });
 });

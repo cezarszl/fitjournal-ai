@@ -21,6 +21,7 @@ function isCalendarDate(value: string): boolean {
 
 export const calendarDateSchema = z.string().refine(isCalendarDate, {
   message: "Use a real calendar date in YYYY-MM-DD format",
+  params: { validationCode: "invalid_date" },
 });
 
 export const instantSchema = z.iso.datetime({ offset: true });

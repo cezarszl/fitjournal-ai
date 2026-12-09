@@ -24,7 +24,7 @@ describe("weight UI", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(deleteWeightAction).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Delete weight" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Delete failed"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This request could not be completed."));
   });
   it("edits the selected entry and keeps a single edit control", async () => {
     const user = userEvent.setup();

@@ -17,12 +17,14 @@ describe("real provider configuration", () => {
     expect(readParsedResponse({ status: "completed", output_parsed: draft })).toBe(draft);
   });
 
-  it("requests Polish or English explanations while retaining the extraction and nutrition rules", () => {
+  it("requests Polish, English, or German explanations while retaining extraction and nutrition rules", () => {
     const polish = systemPromptForLocale("pl");
     const english = systemPromptForLocale("en");
+    const german = systemPromptForLocale("de");
     expect(polish).toContain("Write user-facing warning, assumption, and clarification text in Polish.");
     expect(english).toContain("Write user-facing warning, assumption, and clarification text in English.");
-    for (const prompt of [polish, english]) {
+    expect(german).toContain("Write user-facing warning, assumption, and clarification text in German.");
+    for (const prompt of [polish, english, german]) {
       expect(prompt).toContain("estimate kcal, protein, carbohydrates and fat for the FULL consumed amount");
       expect(prompt).toContain("Never infer unmentioned entries");
       expect(prompt).toContain("explicit user approval");

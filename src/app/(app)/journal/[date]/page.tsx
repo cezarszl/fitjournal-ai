@@ -16,7 +16,7 @@ import { statistics } from "@/features/statistics/server";
 import { foodLibrary } from "@/features/foods/server";
 import { TemplateApplier } from "@/features/foods/template-applier";
 import { calendarDateSchema, formatCalendarDate, todayInTimeZone } from "@/lib/dates/calendar-date";
-import { copyFor, formatNumber } from "@/i18n/shared";
+import { copyFor, formatNumber, localizeMessage } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
 
 export const dynamic = "force-dynamic";
@@ -31,12 +31,12 @@ export default async function JournalPage({ params }: { params: Promise<{ date: 
   const locale = parseLocale(localeValue);
   const t = (key: Parameters<typeof copyFor>[1], values?: Parameters<typeof copyFor>[2]) => copyFor(locale, key, values);
   const number = (value: string) => formatNumber(value, locale, { maximumFractionDigits: 2 });
-  if (!result.ok) return <main className="mx-auto max-w-5xl p-6"><h1 className="text-2xl font-semibold">{t("Daily journal")}</h1><p role="alert" className="mt-6 rounded-md border border-destructive p-4">{result.error.message}</p></main>;
+  if (!result.ok) return <main className="mx-auto max-w-5xl p-6"><h1 className="text-2xl font-semibold">{t("Daily journal")}</h1><p role="alert" className="mt-6 rounded-md border border-destructive p-4">{localizeMessage(locale, result.error.message)}</p></main>;
 
   const { meals, activities, weight, totals } = result.value;
   const configuredGoals = goalsResult.ok ? goalsResult.value : null;
   const weeklyRunStats = configuredGoals?.weeklyRunningDistanceKm ? await statistics.getDashboardEndingOn("7d", date) : null;
-  const dateLabel = formatCalendarDate(date, locale === "pl" ? "pl-PL" : "en-GB");
+  const dateLabel = formatCalendarDate(date, locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB");
 
   return <main className="mx-auto max-w-6xl space-y-7 px-4 py-6 sm:px-6 sm:py-8">
     <div className="space-y-4"><PageHeader title={t("Daily journal")} description={`${dateLabel} · ${timeZone}`} /><DateNavigation date={date} today={todayInTimeZone(timeZone)} /></div>
@@ -48,7 +48,7 @@ export default async function JournalPage({ params }: { params: Promise<{ date: 
       </div>
       <div className="min-w-0 space-y-7">
         <ActivityList key={`activities-${date}`} date={date} timeZone={timeZone} activities={activities} />
-        <WeightSection key={`weight-${date}`} date={date} weight={weight} history={historyResult.ok ? historyResult.value.slice(0, 8) : []} historyError={historyResult.ok ? undefined : historyResult.error.message} />
+        <WeightSection key={`weight-${date}`} date={date} weight={weight} history={historyResult.ok ? historyResult.value.slice(0, 8) : []} historyError={historyResult.ok ? undefined : localizeMessage(locale, historyResult.error.message)} />
       </div>
     </div>
     {configuredGoals && (configuredGoals.targetWeightKg || configuredGoals.weeklyRunningDistanceKm) && <section aria-labelledby="goal-progress-heading" className="space-y-3">

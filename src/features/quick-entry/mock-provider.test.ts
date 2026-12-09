@@ -36,6 +36,14 @@ describe("deterministic mock provider", () => {
     expect(localizeQuickEntryMessage("pl", polish.warnings[0])).toBe("W podanym opisie nie wykryto ukończonego posiłku ani aktywności fizycznej.");
     expect(localizeQuickEntryMessage("pl", polish.clarificationNeeds[0])).toContain("Podaj posiłek");
   });
+  it("recognizes a German meal and running session and localizes no-entry guidance", () => {
+    const result = mockAnalyze("Ich habe 100 g Reis gegessen. Ich bin 5 km in 30 Minuten gelaufen.", "2026-07-08", "de");
+    expect(result.meals).toHaveLength(1);
+    expect(result.meals[0].items[0]).toMatchObject({ quantity: "100", unit: "g", isEstimate: true, calories: "130" });
+    expect(result.activities).toMatchObject([{ type: "RUN", distanceKm: "5", durationMinutes: 30, caloriesBurned: null }]);
+    const empty = mockAnalyze("ddd", "2026-07-08", "de");
+    expect(localizeQuickEntryMessage("de", empty.warnings[0])).toBe("Es wurden keine abgeschlossenen Mahlzeiten oder Aktivitäten erkannt.");
+  });
   it("keeps ambiguous missing-amount nutrition null and reports localized clarification", () => {
     const result = mockAnalyze("I ate some rice", "2026-07-08", "pl");
     expect(result.meals[0].items[0]).toMatchObject({ quantity: null, calories: null, proteinG: null });

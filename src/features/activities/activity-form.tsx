@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useContext, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,9 +15,12 @@ import { adaptActivityForm, type ActivityFormInput } from "./form-adapter";
 import { runningPace, runningPaceSeconds } from "./pace";
 import { activityLabels } from "./labels";
 import { useCopy } from "@/i18n/copy";
+import { LocaleContext } from "@/i18n/copy";
+import { normalizeDecimalInput } from "@/lib/validation/decimal-input";
 
 export function ActivityForm({ date, timeZone, activity, onDone }: { date: string; timeZone: string; activity?: ActivityView; onDone: (saved?: boolean) => void }) {
   const t = useCopy();
+  const locale = useContext(LocaleContext);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const submitting = useRef(false);
@@ -29,25 +32,26 @@ export function ActivityForm({ date, timeZone, activity, onDone }: { date: strin
   const [notes, setNotes] = useState(activity?.notes ?? "");
   const [error, setError] = useState("");
   const preservedSeconds = activity?.source === "STRAVA" && durationMinutes === activity.durationMinutes?.toString() ? activity.durationSeconds : null;
-  const pace = type === "RUN" ? (preservedSeconds !== null ? runningPaceSeconds(preservedSeconds, distanceKm) : runningPace(Number(durationMinutes), distanceKm)) : null;
+  const paceDistance = normalizeDecimalInput(distanceKm, locale);
+  const pace = type === "RUN" ? (preservedSeconds !== null ? runningPaceSeconds(preservedSeconds, paceDistance) : runningPace(Number(normalizeDecimalInput(durationMinutes, locale)), paceDistance)) : null;
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
     setError("");
     const input: ActivityFormInput = { id: activity?.id, date, type, startTime, durationMinutes, distanceKm, caloriesBurned, notes };
-    const checked = adaptActivityForm(input, timeZone);
-    if (!checked.ok) { setError(formErrorText(checked.error)); return; }
+    const checked = adaptActivityForm(input, timeZone, locale);
+      if (!checked.ok) { setError(formErrorText(checked.error, locale)); return; }
     submitting.current = true;
     startTransition(async () => {
       try {
-        const result = await saveActivityAction(input);
-        if (!result.ok) { setError(formErrorText(result.error)); return; }
+        const result = await saveActivityAction({ ...input, distanceKm: normalizeDecimalInput(input.distanceKm, locale), caloriesBurned: normalizeDecimalInput(input.caloriesBurned, locale) });
+        if (!result.ok) { setError(formErrorText(result.error, locale)); return; }
         router.refresh(); onDone(true);
       } catch { setError("Could not save the activity. Check your connection and try again."); }
       finally { submitting.current = false; }
     });
   }
-  return <Card className="border-primary/30"><CardHeader><CardTitle>{activity ? "Edit activity" : "Add activity"}</CardTitle></CardHeader><CardContent>
+  return <Card className="border-primary/30"><CardHeader><CardTitle>{activity ? t("Edit activity") : t("Add activity")}</CardTitle></CardHeader><CardContent>
     <form onSubmit={submit} className="space-y-4" noValidate>
       {activity?.source === "STRAVA" && <p className="sm:col-span-2 text-sm text-muted-foreground">{t("Moving time is an exact Strava value. The original Strava activity ID remains linked to prevent duplicate imports.")}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -59,7 +63,7 @@ export function ActivityForm({ date, timeZone, activity, onDone }: { date: strin
       </div>
       {type === "RUN" && <p aria-live="polite" className="rounded-md bg-muted p-3 text-sm">{t("Pace: ")}{pace ? `${pace} min/km` : t("Enter a positive duration and distance to see pace")}</p>}
       <div className="space-y-2"><Label htmlFor="activity-notes">{t("Notes (optional)")}</Label><Textarea id="activity-notes" value={notes} onChange={(event) => setNotes(event.target.value)} disabled={pending} /></div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="whitespace-pre-line text-sm text-destructive">{error}</p>}
       <div className="flex gap-2"><Button type="submit" disabled={pending}>{pending ? t("Saving…") : t("Save activity")}</Button><Button type="button" variant="outline" onClick={() => onDone()} disabled={pending}>{t("Cancel")}</Button></div>
     </form>
   </CardContent></Card>;

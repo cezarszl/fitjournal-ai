@@ -14,7 +14,7 @@ import { saveMealAsTemplateAction } from "@/features/foods/actions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LocaleContext, useCopy } from "@/i18n/copy";
-import { formatNumber } from "@/i18n/shared";
+import { formatNumber, localizeMessage } from "@/i18n/shared";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeader } from "@/components/dashboard/page-header";
 import { Utensils } from "lucide-react";
@@ -33,7 +33,7 @@ export function MealList({ date, timeZone, meals, products = [] }: { date: strin
     startTransition(async () => {
       try {
         const result = await deleteMealAction(id, date);
-        if (!result.ok) { setError(result.error.message); return; }
+        if (!result.ok) { setError(localizeMessage(locale, result.error.message)); return; }
         setNotice(t("Meal deleted.")); router.refresh();
       } catch { setError(t("Could not delete the meal. Try again.")); }
     });
@@ -49,7 +49,8 @@ export function MealList({ date, timeZone, meals, products = [] }: { date: strin
 
 function SaveMealTemplate({ meal, onSaved }: { meal: MealView; onSaved: () => void }) {
   const t = useCopy();
+  const locale = useContext(LocaleContext);
   const [open, setOpen] = useState(false); const [name, setName] = useState(meal.name); const [error, setError] = useState(""); const [pending, startTransition] = useTransition();
-  function submit(event: React.FormEvent) { event.preventDefault(); startTransition(async () => { const result = await saveMealAsTemplateAction({ mealId: meal.id, name, description: null }); if (!result.ok) { setError(result.error.message); return; } setError(""); setOpen(false); onSaved(); }); }
+  function submit(event: React.FormEvent) { event.preventDefault(); startTransition(async () => { const result = await saveMealAsTemplateAction({ mealId: meal.id, name, description: null }); if (!result.ok) { setError(localizeMessage(locale, result.error.message)); return; } setError(""); setOpen(false); onSaved(); }); }
   return <div className="mt-3">{open ? <form onSubmit={submit} className="flex flex-wrap items-end gap-2"><div className="min-w-40 flex-1 space-y-1"><Label htmlFor={`template-from-${meal.id}`}>{t("Saved meal name")}</Label><Input id={`template-from-${meal.id}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></div><Button size="sm" disabled={pending}>{pending ? t("Saving…") : t("Save template")}</Button><Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setOpen(false)}>{t("Cancel")}</Button>{error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}</form> : <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(true)}>{t("Save as reusable meal")}</Button>}</div>;
 }

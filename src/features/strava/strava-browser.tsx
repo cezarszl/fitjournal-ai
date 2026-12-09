@@ -25,7 +25,7 @@ const stravaSportLabels: Record<string, string> = {
 function cooldownLabel(value: string | null | undefined, locale: Locale) {
   if (!value) return null;
   const remaining = Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / 60_000));
-  return remaining ? copyText(locale, remaining === 1 ? "Try again in about {count} minute." : "Try again in about {count} minutes.", { count: new Intl.NumberFormat(locale === "pl" ? "pl-PL" : "en-GB").format(remaining) }) : null;
+  return remaining ? copyText(locale, remaining === 1 ? "Try again in about {count} minute." : "Try again in about {count} minutes.", { count: new Intl.NumberFormat(locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB").format(remaining) }) : null;
 }
 
 function localizedStravaMessage(message: string, locale: Locale) {
@@ -152,7 +152,7 @@ export function StravaBrowser({ connected, startDate, reviewDuplicateIds }: { co
       const status = possibleDuplicateIds.includes(activity.id) ? "Possible duplicate" : activity.importStatus === "NEW" ? "New" : activity.importStatus === "IMPORTED" ? "Imported" : activity.importStatus === "DELETED" ? "Previously deleted" : "Unsupported";
       const statusStyle = status === "Imported" ? "bg-secondary text-secondary-foreground" : status === "Possible duplicate" ? "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100" : status === "Unsupported" || status === "Previously deleted" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary";
       const activityMetrics = [
-        { label: "Distance", value: activity.distanceKm == null ? t("Not provided") : `${new Intl.NumberFormat(locale === "pl" ? "pl-PL" : "en-GB", { maximumFractionDigits: 2 }).format(Number(activity.distanceKm))} km` },
+        { label: "Distance", value: activity.distanceKm == null ? t("Not provided") : `${new Intl.NumberFormat(locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB", { maximumFractionDigits: 2 }).format(Number(activity.distanceKm))} km` },
         { label: "Moving time", value: activity.movingTime ?? t("Not provided") },
         { label: "Elapsed time", value: activity.elapsedTime ?? t("Not provided") },
         { label: "Run pace", value: activity.pace ? `${activity.pace} /km` : "—" },

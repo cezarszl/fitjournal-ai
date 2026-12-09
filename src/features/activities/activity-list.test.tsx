@@ -29,7 +29,7 @@ describe("activity UI", () => {
     expect(deleteActivityAction).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Delete activity" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Delete failed"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This request could not be completed."));
   });
   it("shows a validation error for zero duration before calling the server", async () => {
     const user = userEvent.setup();
@@ -39,6 +39,6 @@ describe("activity UI", () => {
     await user.clear(duration); await user.type(duration, "0");
     await user.click(screen.getByRole("button", { name: "Save activity" }));
     expect(saveActivityAction).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("durationMinutes");
+    expect(screen.getByRole("alert").textContent).toContain("Duration (minutes, optional)");
   });
 });

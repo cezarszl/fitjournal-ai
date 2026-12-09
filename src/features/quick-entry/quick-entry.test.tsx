@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LocaleProvider } from "@/i18n/locale-provider";
+import type { Locale } from "@/i18n/shared";
 import type { EntryDraft } from "./draft-schema";
 
 const { analyzeQuickEntryAction, approveQuickEntryAction, refresh } = vi.hoisted(() => ({ analyzeQuickEntryAction: vi.fn(), approveQuickEntryAction: vi.fn(), refresh: vi.fn() }));
@@ -11,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { QuickEntry } from "./quick-entry";
 
 const draft: EntryDraft = { meals: [{ name: "Lunch", time: null, notes: null, items: [{ name: "Rice", quantity: null, unit: "g", calories: null, proteinG: null, carbsG: null, fatG: null, isEstimate: false, assumption: null, productSuggestions: [], selectedProductId: null, saveToLibrary: false, libraryName: "Rice", libraryBrand: null }] }], activities: [{ type: "RUN", time: null, durationMinutes: 30, distanceKm: "5", caloriesBurned: null, notes: null, energyIsEstimate: false, assumption: null }], assumptions: [], warnings: [], clarificationNeeds: ["Rice: complete values"], mentionedDate: null };
-const renderLocale = (ui: React.ReactNode, locale: "en" | "pl" = "en") => render(<LocaleProvider locale={locale}>{ui}</LocaleProvider>);
+const renderLocale = (ui: React.ReactNode, locale: Locale = "en") => render(<LocaleProvider locale={locale}>{ui}</LocaleProvider>);
 const renderEn = (ui: React.ReactNode) => renderLocale(ui, "en");
 
 describe("quick-entry review UI", () => {
@@ -62,19 +63,20 @@ describe("quick-entry review UI", () => {
     renderEn(<QuickEntry date="2026-07-08" />);
     await user.type(screen.getByLabelText("What did you eat or do?"), "Ate rice");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Analysis unavailable");
+    expect((await screen.findByRole("alert")).textContent).toContain("Analysis failed. Check your connection and try again.");
     expect(screen.queryByText("Review draft")).toBeNull();
   });
   it.each([
     ["en", "No completed meals or physical activities were detected in the provided journal text.", "Please provide meal or activity entries"],
     ["pl", "W podanym opisie nie wykryto ukończonego posiłku ani aktywności fizycznej.", "Podaj posiłek"],
+    ["de", "Es wurden keine abgeschlossenen Mahlzeiten oder Aktivitäten erkannt.", "Bitte gib Mahlzeiten"],
   ] as const)("localizes deterministic no-entry feedback for ddd in %s", async (locale, warningText, clarificationText) => {
     const user = userEvent.setup();
     const empty: EntryDraft = { meals: [], activities: [], assumptions: [], warnings: ["[[fitjournal.quick-entry:no-entries]]"], clarificationNeeds: ["[[fitjournal.quick-entry:provide-details]]"], mentionedDate: null };
     analyzeQuickEntryAction.mockResolvedValue({ ok: true, value: empty });
     renderLocale(<QuickEntry date="2026-07-08" />, locale);
-    await user.type(screen.getByLabelText(locale === "pl" ? "Co udało Ci się zjeść lub zrobić?" : "What did you eat or do?"), "ddd");
-    await user.click(screen.getByRole("button", { name: locale === "pl" ? "Analizuj" : "Analyze" }));
+    await user.type(screen.getByLabelText(locale === "pl" ? "Co udało Ci się zjeść lub zrobić?" : locale === "de" ? "Was hast du gegessen oder gemacht?" : "What did you eat or do?"), "ddd");
+    await user.click(screen.getByRole("button", { name: locale === "pl" ? "Analizuj" : locale === "de" ? "Analysieren" : "Analyze" }));
     expect(await screen.findByText(warningText)).toBeTruthy();
     expect(screen.getByText(clarificationText, { exact: false })).toBeTruthy();
     expect(approveQuickEntryAction).not.toHaveBeenCalled();
@@ -105,7 +107,7 @@ describe("quick-entry review UI", () => {
     await user.clear(input);
     await user.type(input, "Tennis for an hour");
     await user.click(screen.getByRole("button", { name: "Analyze" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Temporary analysis error");
+    expect((await screen.findByRole("alert")).textContent).toContain("Analysis failed. Check your connection and try again.");
     expect(screen.getByText("Review draft")).toBeTruthy();
     expect((screen.getByLabelText("Food name") as HTMLInputElement).value).toBe("Rice");
     expect(approveQuickEntryAction).not.toHaveBeenCalled();

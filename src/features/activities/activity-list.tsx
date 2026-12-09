@@ -17,6 +17,7 @@ import { SectionHeader } from "@/components/dashboard/page-header";
 import { Activity as ActivityIcon } from "lucide-react";
 import { LocaleContext } from "@/i18n/copy";
 import { formatNumber } from "@/i18n/shared";
+import { localizeMessage } from "@/i18n/shared";
 
 export function ActivityList({ date, timeZone, activities }: { date: string; timeZone: string; activities: ActivityView[] }) {
   const t = useCopy();
@@ -31,7 +32,7 @@ export function ActivityList({ date, timeZone, activities }: { date: string; tim
     startTransition(async () => {
       try {
         const result = await deleteActivityAction(id, date);
-        if (!result.ok) { setError(result.error.message); return; }
+        if (!result.ok) { setError(localizeMessage(locale, result.error.message)); return; }
         setNotice(t("Activity removed from this journal day.")); router.refresh();
       } catch { setError(t("Could not delete the activity. Try again.")); }
     });

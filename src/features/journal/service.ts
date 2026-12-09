@@ -16,12 +16,13 @@ import { LOCAL_USER_ID } from "@/lib/db/local-user";
 import { dailyNutritionTotals, mealNutritionTotals, type NutritionTotals } from "@/lib/nutrition/totals";
 import { foodNamesMatch, normalizeFoodName } from "@/features/foods/name-matching";
 import { nutrientSchema } from "@/lib/validation/fields";
+import { serializeZodIssues, type ValidationIssue } from "@/lib/validation/issue";
 
 export type ErrorCode = "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "LOCAL_USER_MISSING" | "INVALID_TIME_ZONE" | "DATABASE";
 export type ServiceError = {
   code: ErrorCode;
   message: string;
-  issues?: { path: string; message: string }[];
+  issues?: ValidationIssue[];
 };
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ServiceError };
 
@@ -272,7 +273,7 @@ export function createJournalService(
         error: {
           code: "VALIDATION",
           message: "Invalid input",
-          issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+          issues: serializeZodIssues(parsed.error.issues),
         },
       };
     }

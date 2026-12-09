@@ -1,4 +1,4 @@
-import { copyText, type Locale } from "@/i18n/shared";
+import { copyText, hasCopyKey, type Locale } from "@/i18n/shared";
 
 /** Stable markers keep application-generated copy independent from the UI locale. */
 export const quickEntryMessage = {
@@ -85,7 +85,7 @@ export function localizeQuickEntryMessage(locale: Locale, message: string): stri
   if (estimateWithFood) return `${estimateWithFood[1]}: ${copyText(locale, "Estimated using general food composition values per 100 g; verify the product and preparation.")}`;
   const estimateSuffix = `: ${quickEntryMessage.estimateAssumption}`;
   if (message.endsWith(estimateSuffix)) return `${message.slice(0, -estimateSuffix.length)}: ${copyText(locale, "Estimated using general food composition values per 100 g; verify the product and preparation.")}`;
-  return copyText(locale, candidate);
+  return hasCopyKey(candidate) ? copyText(locale, candidate) : message;
 }
 
 function messageKey(marker: string): string {

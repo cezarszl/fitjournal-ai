@@ -16,8 +16,9 @@ import { nameSchema } from "@/lib/validation/fields";
 import { getLocale } from "next-intl/server";
 import { selectedJournalDateWarning } from "./user-messages";
 import { requireOwner } from "@/lib/auth-owner";
+import { serializeZodIssues } from "@/lib/validation/issue";
 
-type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE" | "UNAUTHORIZED"; message: string; issues?: { path: string; message: string }[] };
+type QuickError = { code: "VALIDATION" | "PROVIDER" | "DATABASE" | "UNAUTHORIZED"; message: string; issues?: import("@/lib/validation/issue").ValidationIssue[] };
 type QuickResult<T> = { ok: true; value: T } | { ok: false; error: QuickError };
 
 const analyzeSchema = z.strictObject({ date: calendarDateSchema, text: z.string().trim().min(3).max(2000) });
@@ -25,10 +26,10 @@ const analyzeSchema = z.strictObject({ date: calendarDateSchema, text: z.string(
 export async function analyzeQuickEntryAction(raw: unknown): Promise<QuickResult<EntryDraft>> {
   try { await requireOwner(); } catch { return { ok: false, error: { code: "UNAUTHORIZED", message: "Sign in to continue." } }; }
   const parsed = analyzeSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: { code: "VALIDATION", message: "Enter a description of 3–2000 characters and choose a valid date.", issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) } };
+  if (!parsed.success) return { ok: false, error: { code: "VALIDATION", message: "Enter a description of 3–2000 characters and choose a valid date.", issues: serializeZodIssues(parsed.error.issues) } };
   try {
     const requestedLocale = await getLocale();
-    const locale = requestedLocale === "pl" ? "pl" : "en";
+    const locale = requestedLocale === "pl" || requestedLocale === "de" ? requestedLocale : "en";
     const untrusted = await configuredProvider().analyze(parsed.data.text, parsed.data.date, locale);
     const modelDraft = modelDraftSchema.safeParse(untrusted);
     if (!modelDraft.success) return { ok: false, error: { code: "PROVIDER", message: "The analysis was incomplete or invalid. Try describing fewer entries." } };
@@ -61,7 +62,7 @@ export async function approveQuickEntryAction(raw: unknown): Promise<QuickResult
   if (JSON.stringify(draft)?.length > 30_000) return { ok: false, error: { code: "VALIDATION", message: "The draft is too large. Analyze a shorter description." } };
   try {
     const validatedDraft = draftSchema.safeParse(draft);
-    if (!validatedDraft.success) return { ok: false, error: { code: "VALIDATION", message: "Review the draft fields before approving.", issues: validatedDraft.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) } };
+    if (!validatedDraft.success) return { ok: false, error: { code: "VALIDATION", message: "Review the draft fields before approving.", issues: serializeZodIssues(validatedDraft.error.issues) } };
     const mapped = mapDraftToCommands(validatedDraft.data, date, await localTimeZone());
     if (!mapped.ok) return { ok: false, error: { code: "VALIDATION", message: "Review and complete the highlighted draft fields before saving.", issues: mapped.issues } };
     const approval = envelope.data.saveTemplate ?? null;

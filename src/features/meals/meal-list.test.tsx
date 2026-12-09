@@ -28,7 +28,7 @@ describe("meal UI", () => {
     expect(deleteMealAction).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(screen.getByRole("button", { name: "Delete meal" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Delete failed"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This request could not be completed."));
   });
   it("blocks invalid quantity and shows updated totals after a successful edit", async () => {
     const user = userEvent.setup();
@@ -38,7 +38,9 @@ describe("meal UI", () => {
     await user.clear(quantity); await user.type(quantity, "-2");
     await user.click(screen.getByRole("button", { name: "Save meal" }));
     expect(saveMealAction).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toContain("quantity");
+    expect(screen.getByRole("alert").textContent).toContain("Consumed quantity");
+    expect(quantity.getAttribute("aria-invalid")).toBe("true");
+    expect(quantity.getAttribute("aria-describedby")).toBeTruthy();
     await user.clear(quantity); await user.type(quantity, "2");
     await user.clear(screen.getByLabelText("Calories (kcal)")); await user.type(screen.getByLabelText("Calories (kcal)"), "123.45");
     expect(screen.getByText(/Meal total: 123\.45 kcal/)).toBeTruthy();

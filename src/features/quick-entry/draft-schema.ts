@@ -4,6 +4,8 @@ import { createMealSchema } from "@/features/meals/schema";
 import { createActivitySchema } from "@/features/activities/schema";
 import { wallTimeToInstant } from "@/lib/dates/calendar-date";
 import { quickEntryMessage } from "./user-messages";
+import { serializeZodIssues } from "@/lib/validation/issue";
+import type { ValidationIssue } from "@/lib/validation/issue";
 
 const modelProductSuggestionSchema = z.strictObject({
   id: z.string(), name: z.string(), brand: z.string().nullable(), referenceQuantity: z.string(), referenceUnit: z.enum(["G", "ML"]),
@@ -96,9 +98,9 @@ export const draftSchema = clientDraftSchema.superRefine((draft, ctx) => {
 
 export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: string) {
   const checked = draftSchema.safeParse(draft);
-  if (!checked.success) return { ok: false as const, issues: checked.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) };
-  if (!calendarDateSchema.safeParse(date).success) return { ok: false as const, issues: [{ path: "date", message: "Invalid selected date" }] };
-  const issues: { path: string; message: string }[] = [];
+  if (!checked.success) return { ok: false as const, issues: serializeZodIssues(checked.error.issues) };
+  if (!calendarDateSchema.safeParse(date).success) return { ok: false as const, issues: [{ path: "date", code: "invalid_date" }] };
+  const issues: ValidationIssue[] = [];
   const meals = draft.meals.map((meal, i) => {
     const time = meal.time ? wallTimeToInstant(date, meal.time, timeZone) : null;
     if (time && !time.ok) issues.push({ path: `meals.${i}.time`, message: time.message });
@@ -112,7 +114,7 @@ export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: st
         return { name: item.name, quantity: item.quantity, unit: item.unit, calories: item.calories, proteinG: item.proteinG, carbsG: item.carbsG, fatG: item.fatG, isEstimate: item.isEstimate, foodProductId: item.selectedProductId, nutritionSource: selectedProduct?.nutritionSource ?? null };
       }) };
     const parsed = createMealSchema.safeParse(input);
-    if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `meals.${i}.${issue.path.join(".")}`, message: issue.message })));
+    if (!parsed.success) issues.push(...serializeZodIssues(parsed.error.issues, `meals.${i}`));
     return parsed.success ? parsed.data : null;
   });
   const activities = draft.activities.map((activity, i) => {
@@ -123,10 +125,10 @@ export function mapDraftToCommands(draft: EntryDraft, date: string, timeZone: st
       caloriesBurned: activity.caloriesBurned, energyIsEstimate: activity.caloriesBurned !== null ? true : false,
       notes: activity.notes };
     const parsed = createActivitySchema.safeParse(input);
-    if (!parsed.success) issues.push(...parsed.error.issues.map((issue) => ({ path: `activities.${i}.${issue.path.join(".")}`, message: issue.message })));
+    if (!parsed.success) issues.push(...serializeZodIssues(parsed.error.issues, `activities.${i}`));
     return parsed.success ? parsed.data : null;
   });
   if (issues.length) return { ok: false as const, issues };
-  if (meals.length + activities.length === 0) return { ok: false as const, issues: [{ path: "", message: "Select at least one entry" }] };
+  if (meals.length + activities.length === 0) return { ok: false as const, issues: [{ path: "", code: "invalid_value" }] };
   return { ok: true as const, meals: meals.filter((meal): meal is NonNullable<typeof meal> => meal !== null), activities: activities.filter((activity): activity is NonNullable<typeof activity> => activity !== null) };
 }

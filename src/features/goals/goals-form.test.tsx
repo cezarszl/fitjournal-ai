@@ -38,6 +38,6 @@ describe("goals dashboard form", () => {
     await user.clear(screen.getByLabelText("Daily calories (kcal)"));
     await user.type(screen.getByLabelText("Daily calories (kcal)"), "0");
     await user.click(screen.getByRole("button", { name: "Save targets" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Value must be greater than zero");
+    expect((await screen.findByRole("alert")).textContent).toContain("Enter a value greater than zero.");
   });
 });

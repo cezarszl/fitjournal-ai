@@ -6,7 +6,7 @@ import { statistics } from "@/features/statistics/server";
 import { StatisticsCharts } from "@/features/statistics/statistics-charts";
 import { statisticsRangeSchema, statisticsRangeHref, type StatisticsRange } from "@/features/statistics/range";
 import { getLocale } from "next-intl/server";
-import { copyFor, formatNumber } from "@/i18n/shared";
+import { copyFor, formatNumber, localizeMessage } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { PageHeader, SectionHeader } from "@/components/dashboard/page-header";
@@ -17,7 +17,7 @@ const rangeLabels: Record<StatisticsRange, "7 days" | "30 days" | "90 days"> = {
 
 function formatDateRange(start: string, end: string, locale: string) {
   const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" };
-  const formatter = new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : "en-GB", options);
+  const formatter = new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB", options);
   const date = (value: string) => formatter.format(new Date(`${value}T12:00:00.000Z`));
   return `${date(start)} – ${date(end)}`;
 }
@@ -37,7 +37,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         {(Object.keys(rangeLabels) as StatisticsRange[]).map((option) => <Link key={option} href={statisticsRangeHref(option)} aria-current={range === option ? "page" : undefined} className={`flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${range === option ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}>{t(rangeLabels[option])}</Link>)}
       </nav>} />
 
-    {!result.ok ? <Card><CardContent role="alert" className="p-5">{result.error.message}</CardContent></Card> : <>
+    {!result.ok ? <Card><CardContent role="alert" className="p-5">{localizeMessage(locale, result.error.message)}</CardContent></Card> : <>
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
         <CalendarDays aria-hidden="true" className="size-4 text-primary" />
         <span className="font-medium text-foreground">{t(rangeLabels[range])}</span>

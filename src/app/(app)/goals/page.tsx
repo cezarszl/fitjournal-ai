@@ -3,7 +3,7 @@ import { localTimeZone } from "@/features/journal/local-time-zone";
 import { goals } from "@/features/goals/server";
 import { GoalsForm } from "@/features/goals/goals-form";
 import { getLocale } from "next-intl/server";
-import { copyFor } from "@/i18n/shared";
+import { copyFor, localizeMessage } from "@/i18n/shared";
 import { parseLocale } from "@/i18n/request";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Target } from "lucide-react";
@@ -18,6 +18,6 @@ export default async function GoalsPage() {
       <Target aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
       <p>{t("Targets are personal tracking settings, not intake recommendations. Leave any target blank to disable it. Nutrition targets are independent.")}</p>
     </div>
-    {result.ok ? <GoalsForm initial={result.value} /> : <Card className="rounded-2xl border-destructive/30"><CardContent role="alert" className="p-5 text-sm text-destructive">{t(result.error.message as never)}</CardContent></Card>}
+    {result.ok ? <GoalsForm initial={result.value} /> : <Card className="rounded-2xl border-destructive/30"><CardContent role="alert" className="p-5 text-sm text-destructive">{localizeMessage(locale, result.error.message)}</CardContent></Card>}
   </main>;
 }

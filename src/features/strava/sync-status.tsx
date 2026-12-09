@@ -65,7 +65,7 @@ export function StravaSyncStatus({ initial }: { initial: SyncSummary | null }) {
   if (!summary) return null;
   const statusLabel = statusCopy[summary.status];
   const formatCount = (n: number) => formatNumber(n, locale, { maximumFractionDigits: 0 });
-  const retryLabel = summary.retryAt ? new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : "en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(summary.retryAt)) : null;
+  const retryLabel = summary.retryAt ? new Intl.DateTimeFormat(locale === "pl" ? "pl-PL" : locale === "de" ? "de-DE" : "en-GB", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(summary.retryAt)) : null;
 
   async function retry() {
     if (busy) return;

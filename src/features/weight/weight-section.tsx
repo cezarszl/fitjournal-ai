@@ -9,7 +9,7 @@ import type { WeightView } from "@/features/journal/service";
 import { deleteWeightAction } from "./actions";
 import { WeightForm } from "./weight-form";
 import { LocaleContext, useCopy } from "@/i18n/copy";
-import { formatDate, formatNumber } from "@/i18n/shared";
+import { formatDate, formatNumber, localizeMessage } from "@/i18n/shared";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { SectionHeader } from "@/components/dashboard/page-header";
 import { Scale } from "lucide-react";
@@ -29,7 +29,7 @@ export function WeightSection({ date, weight, history, historyError }: { date: s
     startTransition(async () => {
       try {
         const result = await deleteWeightAction(weight.id, date);
-        if (!result.ok) { setError(result.error.message); return; }
+        if (!result.ok) { setError(localizeMessage(locale, result.error.message)); return; }
         setNotice(t("Weight entry deleted.")); router.refresh();
       } catch { setError(t("Could not delete the weight entry. Try again.")); }
     });

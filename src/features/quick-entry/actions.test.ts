@@ -39,10 +39,22 @@ describe("quick-entry actions", () => {
     expect(result).toMatchObject({ ok: true, value: { meals: [{ items: [{ calories: "130", proteinG: "2.7" }] }] } });
     expect(approveEntriesAtomically).not.toHaveBeenCalled();
   });
+  it("passes German as the provider response language", async () => {
+    getLocale.mockResolvedValue("de");
+    analyze.mockResolvedValue(modelDraft);
+    const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "Ich habe 100 g Reis gegessen" });
+    expect(result.ok).toBe(true);
+    expect(analyze).toHaveBeenCalledWith("Ich habe 100 g Reis gegessen", "2026-07-08", "de");
+    expect(approveEntriesAtomically).not.toHaveBeenCalled();
+  });
   it("returns localizable server validation errors and never calls the provider for invalid requests", async () => {
     const result = await analyzeQuickEntryAction({ date: "2026-07-08", text: "x" });
     expect(result).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
-    if (!result.ok) expect(localizeQuickEntryMessage("pl", result.error.message)).toContain("Wpisz opis o długości");
+    if (!result.ok) {
+      expect(result.error.issues?.[0]).toMatchObject({ path: "text", code: "min_length" });
+      expect(localizeQuickEntryMessage("pl", result.error.message)).toContain("Wpisz opis o długości");
+      expect(JSON.stringify(result.error.issues)).not.toContain("Too small:");
+    }
     expect(analyze).not.toHaveBeenCalled();
     expect(approveEntriesAtomically).not.toHaveBeenCalled();
   });
