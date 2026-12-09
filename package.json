@@ -29,7 +29,7 @@
     "@node-rs/argon2": "2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "@vercel/queue": "^0.11.0",
+    "@vercel/queue": "0.11.1",
     "better-auth": "1.7.20",
     "class-variance-authority": "0.7.1",
     "cn": "^0.5.2",
@@ -64,5 +64,14 @@
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "5.1.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.2",
+      "effect": "3.22.1",
+      "ws": "8.23.1",
+      "@vercel/queue>minimatch": "11.0.10",
+      "@vercel/cli-config>zod": "4.6.7"
+    }
   }
 }

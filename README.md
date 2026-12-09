@@ -5,9 +5,9 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169e1?logo=postgresql)
 
-FitJournal AI is a private, single-owner nutrition and fitness journal. Track meals, workouts, and body weight; review trends; and use AI-assisted drafts that remain editable until you explicitly approve them.
+FitJournal AI is a private, single-owner nutrition and fitness journal. Track meals, workouts, and body weight; review trends; and use AI-assisted drafts that remain editable until you explicitly approve them. A separate public portfolio demo uses fictional browser-only data.
 
-> **Deployment status:** Production deployment is being prepared. The repository does not currently provide a hosted demo. Review [the production readiness plan](docs/PRODUCTION_READINESS.md) before exposing an instance to the internet.
+> **Portfolio demo:** Open `/demo` on an instance that includes this feature. The currently deployed owner application remains private; this change does not deploy the portfolio demo. Demo state is separate from the owner database and resets on reload.
 
 ## Features
 
@@ -18,8 +18,16 @@ FitJournal AI is a private, single-owner nutrition and fitness journal. Track me
 - **Statistics:** View deterministic summaries and charts from persisted journal records, with missing logging days distinguished from zero intake.
 - **AI Coach:** Request educational daily or weekly feedback from persisted data. Analyses are on demand and are not stored. Provider mode is configurable; mock mode is intended for local development and automated checks.
 - **Strava:** Connect an account, browse activities, and explicitly import or sync supported workouts into the same journal activity records. Successful new owner logins can queue automatic synchronization when a Strava connection exists. The configurable start date defaults to **2026-11-12 in Europe/Berlin**; earlier activities are excluded from automatic imports. Possible manual duplicates require review.
-- **Localized interface:** Polish and English, with responsive layouts and light and dark themes.
+- **Localized interface:** Polish, English, and German, with responsive layouts and light and dark themes.
 - **Owner-only access:** Email/password sign-in backed by Better Auth, database sessions, and Argon2id password hashing. Public registration and public password reset are disabled.
+
+## Portfolio demo
+
+The `/demo` experience is designed for visitors who want to explore the interface without an account. It starts in German and supports Polish and English. Its November 2026 meals, training, weight measurements, goals, products, templates, charts, AI examples, and Strava-like card are fictional. Demo edits exist only in that tab's React state; reset restores fixtures, and a reload creates a fresh session. The demo has no database access and does not invoke protected actions, OpenAI, Strava, or Vercel Queues.
+
+The demo is not a second application account. Owner pages and mutations remain under Better Auth and server-side owner authorization. AI and Strava examples in the demo are explicitly simulated. The portfolio demo is not publicly available until this source change is separately reviewed and deployed.
+
+No screenshots are currently included. If screenshots are added later, capture only `/demo` with its fictional fixtures, review every image for personal data, and provide desktop and mobile views with descriptive alt text. Do not use screenshots from the owner's journal.
 
 ## Technology
 
@@ -27,7 +35,7 @@ FitJournal AI is a private, single-owner nutrition and fitness journal. Track me
 | --- | --- |
 | Application | Next.js 16 App Router, React 19, TypeScript |
 | UI | Tailwind CSS, shadcn/ui, Lucide, Recharts |
-| Localization | next-intl (Polish and English) |
+| Localization | next-intl (Polish, English, and German) |
 | Data | PostgreSQL 17, Prisma ORM 7, `decimal.js`, Zod |
 | Authentication | Better Auth, Prisma adapter, Argon2id |
 | External services | OpenAI Responses API (optional), Strava API, Vercel Queues (automatic sync) |
@@ -110,8 +118,6 @@ Never pass passwords as command-line arguments or place them in source files. Se
 
 `pnpm test:db` prepares and migrates only the isolated `fitjournal_test` database; it does not reset or truncate it. Review pending migration SQL before running commands that apply migrations.
 
-> **Current migration gate:** The additive Strava sync migration `prisma/migrations/20261111143000_strava_sync_jobs/migration.sql` is awaiting review. Do not run `pnpm db:migrate` or `pnpm test:db` in this checkout until that migration has been reviewed and approved.
-
 ## Environment configuration
 
 Copy `.env.example` to the ignored local `.env`. Configure values in the appropriate private environment manager; the following are **names only**:
@@ -133,7 +139,7 @@ Copy `.env.example` to the ignored local `.env`. Configure values in the appropr
 
 AI Quick Entry uses the deterministic mock provider by default. Selecting the OpenAI provider and configuring its API key can incur separate API charges; ChatGPT subscriptions do not include API usage. No API key or other secret should use a `NEXT_PUBLIC_` name. See [AI configuration and data flow](docs/AI.md).
 
-Strava OAuth is currently configured for local development, with the callback path `/api/strava/callback`. Production OAuth requires a separate HTTPS callback setup. Automatic synchronization uses Vercel Queues, which is currently a Beta service; deployment configuration and queue availability still need review. See [Strava setup and sync behavior](docs/STRAVA.md).
+Strava uses the same callback path `/api/strava/callback` in local and production environments, with an explicitly configured origin in each environment. Automatic synchronization uses Vercel Queues; see the deployment runbook for queue configuration and remaining release gates. See [Strava setup and sync behavior](docs/STRAVA.md).
 
 ## Tests and checks
 
@@ -149,13 +155,13 @@ Database tests use only the isolated test database configured by `TEST_DATABASE_
 
 ## Deployment status
 
-The planned hosting path is GitHub source control, Vercel for the Next.js application, and Neon PostgreSQL. **Production deployment is still being prepared.** Before a private beta, the project needs a fresh empty production database, reviewed migration rollout, one-time owner provisioning, production HTTPS Strava OAuth, queue configuration, and tested backup and recovery procedures.
+The owner application is deployed at [fitjournal-ai.vercel.app](https://fitjournal-ai.vercel.app) and uses the existing production Neon database. **The portfolio demo in this change has not been deployed.** Do not use the demo branch as authorization to change production data, run migrations, or enable public owner operations. See [the deployment runbook](docs/DEPLOYMENT.md) for controlled release steps and remaining integration policy gates.
 
 No local journal records or sample data should be copied into production. Do not run the local seed in production. The current Strava OAuth host checks are localhost-oriented, and automatic queue processing requires a configured Vercel project. Review [Production readiness](docs/PRODUCTION_READINESS.md) for the ordered deployment and security plan.
 
 ## Security and privacy
 
-FitJournal is designed for one private owner. Authentication and server-side ownership checks protect application operations; credentials and Strava tokens are intended to remain server-side, with Strava tokens encrypted at rest. AI analysis is explicitly requested, and Quick Entry drafts require user approval before persistence. Avoid entering information you do not want processed by the selected external provider. Protect environment files and encryption keys, keep dependencies updated, and do not expose an instance until production security and deployment checks are complete.
+FitJournal is designed for one private owner. Authentication and server-side ownership checks protect private application operations; credentials and Strava tokens remain server-side, with Strava tokens encrypted at rest. AI analysis is explicitly requested, and Quick Entry drafts require user approval before persistence. The portfolio demo reads only fictional in-source fixtures and browser memory. Avoid entering information you do not want processed by an enabled external provider. Protect environment files and encryption keys, keep dependencies updated, and review the public-repository audit before changing repository visibility.
 
 ## Documentation
 
@@ -165,7 +171,8 @@ FitJournal is designed for one private owner. Authentication and server-side own
 - [Authentication and owner provisioning](docs/AUTHENTICATION.md)
 - [Strava OAuth, import, and synchronization](docs/STRAVA.md)
 - [Production readiness and deployment plan](docs/PRODUCTION_READINESS.md)
+- [Portfolio demo isolation and repository audit](docs/PORTFOLIO_DEMO.md)
 
 ## Project status
 
-This is an actively developed private application. Features and deployment readiness may change; consult the documentation and review migrations before applying them. No license is declared in this repository.
+This is an actively developed application. Features and deployment readiness may change; consult the documentation and review migrations before applying them. No license is declared in this repository.

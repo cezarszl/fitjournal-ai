@@ -7,6 +7,7 @@ import { useCopy } from "@/i18n/copy";
 import { LocaleSwitcher } from "@/i18n/locale-switcher";
 import { authClient } from "@/lib/auth-client";
 import { classifyLoginError, type LoginErrorKind } from "./login-error";
+import { DemoEntryLink } from "@/features/demo/demo-entry-link";
 
 export function LoginForm() {
   const t = useCopy();
@@ -40,5 +41,7 @@ export function LoginForm() {
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{t(error === "credentials" ? "Email or password is incorrect. Try again." : error === "origin" ? "Open the app using its configured address and try again." : error === "rateLimited" ? "Too many sign-in attempts. Wait a little and try again." : "Sign-in is temporarily unavailable. Try again later.")}</p>}
       <button type="submit" disabled={pending} className="min-h-11 w-full rounded-lg bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">{pending ? t("Signing in…") : t("Sign in")}</button>
     </form>
+    <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true"><span className="h-px flex-1 bg-border" /><span>{t("or")}</span><span className="h-px flex-1 bg-border" /></div>
+    <DemoEntryLink />
   </section>;
 }

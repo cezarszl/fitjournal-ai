@@ -4,8 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { NextIntlClientProvider } from "next-intl";
 import { LocaleProvider } from "@/i18n/locale-provider";
 
-const mocks = vi.hoisted(() => ({ signInEmail: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
+const mocks = vi.hoisted(() => ({ signInEmail: vi.fn(), replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), setLocale: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh, push: mocks.push }) }));
+vi.mock("@/i18n/actions", () => ({ setLocaleAction: mocks.setLocale }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signIn: { email: mocks.signInEmail } } }));
 
 import { LoginForm } from "./login-form";
@@ -27,5 +28,13 @@ describe("owner login form", () => {
     fireEvent.click(screen.getByRole("button", { name: locale === "pl" ? "Zaloguj się" : locale === "de" ? "Anmelden" : "Sign in" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(genericError));
     expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("offers anonymous demo access and selects German first", async () => {
+    mocks.setLocale.mockClear();
+    render(<NextIntlClientProvider locale="pl" messages={{}}><LocaleProvider locale="pl"><LoginForm /></LocaleProvider></NextIntlClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: /Wypróbuj demo|Try the demo|Demo ausprobieren/ }));
+    await waitFor(() => expect(mocks.setLocale).toHaveBeenCalledWith("de"));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/demo"));
   });
 });
